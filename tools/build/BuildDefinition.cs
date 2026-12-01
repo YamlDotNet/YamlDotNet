@@ -186,7 +186,7 @@ namespace build
                     if (version.IsPreRelease && UnlistPackage)
                     {
                         Console.WriteLine($"dotnet nuget delete {package.Name} {version.NuGetVersion} --non-interactive --api-key *** --source https://api.nuget.org/v3/index.json");
-                        Run("nuget", $"delete {package.Name} {version.NuGetVersion} --non-interactive --api-key {apiKey} --source https://api.nuget.org/v3/index.json", noEcho: true);
+                        Run("dotnet", $"nuget delete {package.Name} {version.NuGetVersion} --non-interactive --api-key {apiKey} --source https://api.nuget.org/v3/index.json", noEcho: true);
                     }
                 }
             }
