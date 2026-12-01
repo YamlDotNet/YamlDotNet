@@ -180,13 +180,13 @@ namespace build
             {
                 foreach (var package in packages)
                 {
-                    Console.WriteLine($"nuget push {package.Path} -ApiKey *** -Source https://api.nuget.org/v3/index.json");
-                    Run("nuget", $"push {package.Path} -ApiKey {apiKey} -Source https://api.nuget.org/v3/index.json", noEcho: true);
+                    Console.WriteLine($"dotnet nuget push {package.Path} --api-key *** --source https://api.nuget.org/v3/index.json");
+                    Run("dotnet", $"nuget push {package.Path} --api-key {apiKey} --source https://api.nuget.org/v3/index.json", noEcho: true);
 
                     if (version.IsPreRelease && UnlistPackage)
                     {
-                        Console.WriteLine($"nuget delete {package.Name} {version.NuGetVersion} -NonInteractive -ApiKey *** -Source https://api.nuget.org/v3/index.json");
-                        Run("nuget", $"delete {package.Name} {version.NuGetVersion} -NonInteractive -ApiKey {apiKey} -Source https://api.nuget.org/v3/index.json", noEcho: true);
+                        Console.WriteLine($"dotnet nuget delete {package.Name} {version.NuGetVersion} --non-interactive --api-key *** --source https://api.nuget.org/v3/index.json");
+                        Run("nuget", $"delete {package.Name} {version.NuGetVersion} --non-interactive --api-key {apiKey} --source https://api.nuget.org/v3/index.json", noEcho: true);
                     }
                 }
             }
