@@ -19,5 +19,9 @@ jobs:
       uses: actions/setup-dotnet@v4
       with:
         dotnet-version: 10.0.x
+    - name: Install GitVersion
+      run: |
+        dotnet tool install --global GitVersion.Tool --version 6.5.1
+        dotnet tool restore
     - name: Build
       run: dotnet run --project ./tools/build/build.csproj -- --github-actions Pack
