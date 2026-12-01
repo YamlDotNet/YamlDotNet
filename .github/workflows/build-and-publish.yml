@@ -6,7 +6,10 @@ on:
   workflow_dispatch: {}
 
 jobs:
-  build:
+  build-and-publish:
+    permissions:
+      id-token: write
+      contents: read
 
     runs-on: ubuntu-latest
 
