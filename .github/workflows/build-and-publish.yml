@@ -37,12 +37,12 @@ jobs:
       with:
         user: ${{ secrets.NUGET_USER }}
     - name: Build
+      env:
+        BUILD_VERSION: ${{ github.event.inputs.version }}
+        NUGET_API_KEY: ${{steps.login.outputs.NUGET_API_KEY}}
       run: |
-        $version = '${{ github.event.inputs.version }}'
-        if ($version -ne '') {
-          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish '--version=$version'
+        if ($env:BUILD_VERSION) {
+          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish "--version=$env:BUILD_VERSION"
         } else {
           dotnet run --project ./tools/build/build.csproj -- --github-actions Publish
         }
-      env:
-        NUGET_API_KEY: ${{steps.login.outputs.NUGET_API_KEY}}
