@@ -20,4 +20,4 @@ jobs:
       with:
         dotnet-version: 10.0.x
     - name: Build
-      run: dotnet run --project ./tools/build/build.csproj
+      run: dotnet run --project ./tools/build/build.csproj -- --github-actions Pack
