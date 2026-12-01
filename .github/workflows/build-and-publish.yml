@@ -3,7 +3,11 @@ name: Build and publish
 on:
   push:
     branches: [ "master" ]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Override the version
+        type: string
 
 jobs:
   build-and-publish:
@@ -33,6 +37,12 @@ jobs:
       with:
         user: ${{ secrets.NUGET_USER }}
     - name: Build
-      run: dotnet run --project ./tools/build/build.csproj -- --github-actions Publish
+      run: |
+        $version = '${{ github.event.inputs.version }}'
+        if ($version -ne '') {
+          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish --version=$version
+        } else {
+          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish
+        }
       env:
         NUGET_API_KEY: ${{steps.login.outputs.NUGET_API_KEY}}
