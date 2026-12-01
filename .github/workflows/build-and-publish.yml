@@ -24,5 +24,12 @@ jobs:
       run: |
         dotnet tool install --global GitVersion.Tool --version 6.5.1
         dotnet tool restore
+    - name: NuGet login (OIDC → temp API key)
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ secrets.NUGET_USER }}
     - name: Build
-      run: dotnet run --project ./tools/build/build.csproj -- --github-actions Pack
+      run: dotnet run --project ./tools/build/build.csproj -- --github-actions Publish
+      env:
+        NUGET_API_KEY: ${{steps.login.outputs.NUGET_API_KEY}}
