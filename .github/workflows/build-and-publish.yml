@@ -40,7 +40,7 @@ jobs:
       run: |
         $version = '${{ github.event.inputs.version }}'
         if ($version -ne '') {
-          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish --version=$version
+          dotnet run --project ./tools/build/build.csproj -- --github-actions Publish '--version=$version'
         } else {
           dotnet run --project ./tools/build/build.csproj -- --github-actions Publish
         }
