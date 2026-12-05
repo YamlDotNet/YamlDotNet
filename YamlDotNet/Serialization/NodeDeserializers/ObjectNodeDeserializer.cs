@@ -118,7 +118,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
 
                     if (propertyValue is IValuePromise propertyValuePromise)
                     {
-                        WriteWhenAvailable(propertyValuePromise, value, property, propertyName);
+                        WriteWhenAvailable(propertyValuePromise, value, property, propertyName, typeConverter, enumNamingConvention, typeInspector, enforceNullability);
                     }
                     else
                     {
@@ -169,19 +169,25 @@ namespace YamlDotNet.Serialization.NodeDeserializers
 
         // Kept separate from Deserialize so that the closure is only allocated when a promise is
         // actually pending, not once per property.
-        private void WriteWhenAvailable(IValuePromise propertyValuePromise, object valueRef, IPropertyDescriptor property, Scalar propertyName)
+        private static void WriteWhenAvailable(IValuePromise propertyValuePromise, object valueRef, IPropertyDescriptor property, Scalar propertyName,
+            ITypeConverter typeConverter, INamingConvention enumNamingConvention, ITypeInspector typeInspector, bool enforceNullability)
         {
             propertyValuePromise.ValueAvailable += v =>
             {
                 var convertedValue = typeConverter.ChangeType(v, property.Type, enumNamingConvention, typeInspector);
 
-                NullCheck(convertedValue, property, propertyName);
+                NullCheck(convertedValue, property, propertyName, enforceNullability);
 
                 property.Write(valueRef, convertedValue);
             };
         }
 
         public void NullCheck(object? value, IPropertyDescriptor property, Scalar propertyName)
+        {
+            NullCheck(value, property, propertyName, enforceNullability);
+        }
+
+        private static void NullCheck(object? value, IPropertyDescriptor property, Scalar propertyName, bool enforceNullability)
         {
             if (enforceNullability &&
                 value == null &&

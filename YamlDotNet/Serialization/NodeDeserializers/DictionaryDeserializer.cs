@@ -35,7 +35,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
             this.duplicateKeyChecking = duplicateKeyChecking;
         }
 
-        private void TryAssign(IDictionary result, object key, object value, MappingStart propertyName)
+        private static void TryAssign(IDictionary result, object key, object value, MappingStart propertyName, bool duplicateKeyChecking)
         {
             if (duplicateKeyChecking && result.Contains(key))
             {
@@ -55,7 +55,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
 
                 if (key is IValuePromise keyPromise)
                 {
-                    AssignWhenAvailable(result, keyPromise, value, valuePromise, property);
+                    AssignWhenAvailable(result, keyPromise, value, valuePromise, property, duplicateKeyChecking);
                 }
                 else
                 {
@@ -67,7 +67,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
                     if (valuePromise == null)
                     {
                         // Happy path: both key and value are known
-                        TryAssign(result, key, value!, property);
+                        TryAssign(result, key, value!, property, duplicateKeyChecking);
                     }
                     else
                     {
@@ -85,7 +85,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
             valuePromise.ValueAvailable += v => result[key!] = v!;
         }
 
-        private void AssignWhenAvailable(IDictionary result, IValuePromise keyPromise, object? value, IValuePromise? valuePromise, MappingStart property)
+        private static void AssignWhenAvailable(IDictionary result, IValuePromise keyPromise, object? value, IValuePromise? valuePromise, MappingStart property, bool duplicateKeyChecking)
         {
             object key = keyPromise;
             if (valuePromise == null)
@@ -102,7 +102,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
                 {
                     if (hasFirstPart)
                     {
-                        TryAssign(result, v!, value!, property);
+                        TryAssign(result, v!, value!, property, duplicateKeyChecking);
                     }
                     else
                     {
@@ -115,7 +115,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
                 {
                     if (hasFirstPart)
                     {
-                        TryAssign(result, key, v!, property);
+                        TryAssign(result, key, v!, property, duplicateKeyChecking);
                     }
                     else
                     {
