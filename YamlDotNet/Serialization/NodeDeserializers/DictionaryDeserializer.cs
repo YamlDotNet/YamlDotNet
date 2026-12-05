@@ -35,7 +35,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
             this.duplicateKeyChecking = duplicateKeyChecking;
         }
 
-        private void TryAssign(IDictionary result, object key, object value, MappingStart propertyName)
+        private static void TryAssign(IDictionary result, object key, object value, MappingStart propertyName, bool duplicateKeyChecking)
         {
             if (duplicateKeyChecking && result.Contains(key))
             {
@@ -55,42 +55,7 @@ namespace YamlDotNet.Serialization.NodeDeserializers
 
                 if (key is IValuePromise keyPromise)
                 {
-                    if (valuePromise == null)
-                    {
-                        // Key is pending, value is known
-                        keyPromise.ValueAvailable += v => result[v!] = value!;
-                    }
-                    else
-                    {
-                        // Both key and value are pending. We need to wait until both of them become available.
-                        var hasFirstPart = false;
-
-                        keyPromise.ValueAvailable += v =>
-                        {
-                            if (hasFirstPart)
-                            {
-                                TryAssign(result, v!, value!, property);
-                            }
-                            else
-                            {
-                                key = v!;
-                                hasFirstPart = true;
-                            }
-                        };
-
-                        valuePromise.ValueAvailable += v =>
-                        {
-                            if (hasFirstPart)
-                            {
-                                TryAssign(result, key, v!, property);
-                            }
-                            else
-                            {
-                                value = v;
-                                hasFirstPart = true;
-                            }
-                        };
-                    }
+                    AssignWhenAvailable(result, keyPromise, value, valuePromise, property, duplicateKeyChecking);
                 }
                 else
                 {
@@ -102,14 +67,62 @@ namespace YamlDotNet.Serialization.NodeDeserializers
                     if (valuePromise == null)
                     {
                         // Happy path: both key and value are known
-                        TryAssign(result, key, value!, property);
+                        TryAssign(result, key, value!, property, duplicateKeyChecking);
                     }
                     else
                     {
                         // Key is known, value is pending
-                        valuePromise.ValueAvailable += v => result[key!] = v!;
+                        AssignValueWhenAvailable(result, key, valuePromise);
                     }
                 }
+            }
+        }
+
+        // The promise handling below lives in separate methods so that the closures it needs are only
+        // allocated when a promise is pending, instead of once per entry on the common path.
+        private static void AssignValueWhenAvailable(IDictionary result, object key, IValuePromise valuePromise)
+        {
+            valuePromise.ValueAvailable += v => result[key!] = v!;
+        }
+
+        private static void AssignWhenAvailable(IDictionary result, IValuePromise keyPromise, object? value, IValuePromise? valuePromise, MappingStart property, bool duplicateKeyChecking)
+        {
+            object key = keyPromise;
+            if (valuePromise == null)
+            {
+                // Key is pending, value is known
+                keyPromise.ValueAvailable += v => result[v!] = value!;
+            }
+            else
+            {
+                // Both key and value are pending. We need to wait until both of them become available.
+                var hasFirstPart = false;
+
+                keyPromise.ValueAvailable += v =>
+                {
+                    if (hasFirstPart)
+                    {
+                        TryAssign(result, v!, value!, property, duplicateKeyChecking);
+                    }
+                    else
+                    {
+                        key = v!;
+                        hasFirstPart = true;
+                    }
+                };
+
+                valuePromise.ValueAvailable += v =>
+                {
+                    if (hasFirstPart)
+                    {
+                        TryAssign(result, key, v!, property, duplicateKeyChecking);
+                    }
+                    else
+                    {
+                        value = v;
+                        hasFirstPart = true;
+                    }
+                };
             }
         }
     }
