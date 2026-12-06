@@ -63,11 +63,9 @@
 
     <NoWarn>$(NoWarn);IDE0045</NoWarn>  <!-- 'if' statement can be simplified -->
     <NoWarn>$(NoWarn);IDE0046</NoWarn>  <!-- 'if' statement can be simplified -->
-    <NoWarn>$(NoWarn);IDE0047</NoWarn>  <!-- Parentheses can be removed -->
     <NoWarn>$(NoWarn);IDE0078</NoWarn>  <!-- Use pattern matching  -->
     <NoWarn>$(NoWarn);IDE0083</NoWarn>  <!-- Use pattern matching  -->
     <NoWarn>$(NoWarn);IDE0090</NoWarn>  <!-- 'new' expression can be simplified  -->
-    <NoWarn>$(NoWarn);IDE0110</NoWarn>  <!-- Discard can be removed  -->
     <NoWarn>$(NoWarn);IDE0290</NoWarn>  <!-- Use primary constructor -->
   </PropertyGroup>
 
