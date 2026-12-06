@@ -21,10 +21,12 @@
 
 namespace YamlDotNet.Core
 {
+    /// <summary>
+    /// The potential simple key of one flow level. The scanner keeps one instance per level and
+    /// refills it with <see cref="MarkAsPossible"/>, so saving a key does not allocate.
+    /// </summary>
     internal sealed class SimpleKey
     {
-        private readonly Cursor cursor;
-
         public bool IsPossible { get; private set; }
 
         public void MarkAsImpossible()
@@ -32,25 +34,26 @@ namespace YamlDotNet.Core
             IsPossible = false;
         }
 
-        public bool IsRequired { get; }
-        public int TokenNumber { get; }
-        public long Index => cursor.Index;
-        public long Line => cursor.Line;
-        public long LineOffset => cursor.LineOffset;
+        public bool IsRequired { get; private set; }
+        public int TokenNumber { get; private set; }
 
-        public Mark Mark => cursor.Mark();
+        // The position is copied out of the scanner's cursor rather than kept in a Cursor of its
+        // own. Until the first MarkAsPossible it is the start of the input, as in a new Cursor:
+        // Index and LineOffset are zero-based and Line is one-based.
+        public long Index { get; private set; }
+        public long Line { get; private set; } = 1;
+        public long LineOffset { get; private set; }
 
-        public SimpleKey()
-        {
-            cursor = new Cursor();
-        }
+        public Mark Mark => new Mark(Index, Line, LineOffset + 1);
 
-        public SimpleKey(bool isRequired, int tokenNumber, Cursor cursor)
+        public void MarkAsPossible(bool isRequired, int tokenNumber, Cursor cursor)
         {
             IsPossible = true;
             IsRequired = isRequired;
             TokenNumber = tokenNumber;
-            this.cursor = new Cursor(cursor);
+            Index = cursor.Index;
+            Line = cursor.Line;
+            LineOffset = cursor.LineOffset;
         }
     }
 }
