@@ -57,7 +57,7 @@ namespace YamlDotNet.Test.Analyzers.StaticGenerator
             {
                 public string Name { get; set; }
                 public string ReadOnly { get; }
-                public string InitOnly { get; init; } = ""init"";
+                public string InitOnly { get; init; } = "init";
                 public string this[string key]
                 {
                     get { return null; }
