@@ -86,10 +86,16 @@ namespace YamlDotNet.Test.Analyzers.StaticGenerator
             var yaml = serializer.Serialize(value);
             Assert.Equal("InitOnly: from-object\r\nSettable: 7\r\n".NormalizeNewLines(), yaml.NormalizeNewLines());
 
-            // An omitted init-only property keeps its initializer value.
-            var actual = deserializer.Deserialize<TypeWithInitOnlyProperty>("Settable: 9\r\n");
+            // An explicitly supplied init-only property is ignored, preserving its initializer value.
+            var actual = deserializer.Deserialize<TypeWithInitOnlyProperty>(
+                "InitOnly: from-yaml\r\nSettable: 9\r\n");
             Assert.Equal("initialized", actual.InitOnly);
             Assert.Equal(9, actual.Settable);
+
+            // An omitted init-only property also keeps its initializer value.
+            var actualWithoutInitOnly = deserializer.Deserialize<TypeWithInitOnlyProperty>("Settable: 9\r\n");
+            Assert.Equal("initialized", actualWithoutInitOnly.InitOnly);
+            Assert.Equal(9, actualWithoutInitOnly.Settable);
         }
 
         [Fact]
