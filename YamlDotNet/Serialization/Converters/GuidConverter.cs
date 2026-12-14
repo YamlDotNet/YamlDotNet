@@ -45,11 +45,22 @@ namespace YamlDotNet.Serialization.Converters
         public object ReadYaml(IParser parser, Type type, ObjectDeserializer rootDeserializer)
         {
             var value = parser.Consume<Scalar>().Value;
-            if (string.IsNullOrEmpty(value))
+            if (IsYamlNullScalar(value))
             {
                 return null!;
             }
             return new Guid(value);
+        }
+
+        private static bool IsYamlNullScalar(string value)
+        {
+            // Match NullNodeDeserializer and http://yaml.org/type/null.html so type converters
+            // treat explicit YAML null scalars as null for nullable targets.
+            return string.IsNullOrEmpty(value)
+                || value == "~"
+                || value == "null"
+                || value == "Null"
+                || value == "NULL";
         }
 
         public void WriteYaml(IEmitter emitter, object? value, Type type, ObjectSerializer serializer)
