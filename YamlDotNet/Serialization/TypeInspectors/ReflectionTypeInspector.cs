@@ -31,6 +31,10 @@ namespace YamlDotNet.Serialization.TypeInspectors
 {
     public abstract class ReflectionTypeInspector : TypeInspectorSkeleton
     {
+#if NETSTANDARD2_0_OR_GREATER || NET6_0_OR_GREATER
+        private static readonly string[] EnumMemberSeparator = [", "];
+#endif
+
         public override string GetEnumName(Type enumType, string name)
         {
 #if NETSTANDARD2_0_OR_GREATER || NET6_0_OR_GREATER
@@ -41,6 +45,16 @@ namespace YamlDotNet.Serialization.TypeInspectors
                 {
                     return enumMember.Name;
                 }
+            }
+
+            var names = name.Split(EnumMemberSeparator, StringSplitOptions.None);
+            if (names.Length > 1)
+            {
+                for (var i = 0; i < names.Length; i++)
+                {
+                    names[i] = GetEnumName(enumType, names[i]);
+                }
+                return string.Join(", ", names);
             }
 #endif
             return name;
@@ -64,6 +78,26 @@ namespace YamlDotNet.Serialization.TypeInspectors
                     if (attribute?.Value != null)
                     {
                         result = attribute.Value;
+                    }
+                }
+                else
+                {
+                    var names = result.Split(EnumMemberSeparator, StringSplitOptions.None);
+                    if (names.Length > 1)
+                    {
+                        for (var i = 0; i < names.Length; i++)
+                        {
+                            var valueMembers = type.GetMember(names[i]);
+                            if (valueMembers.Length > 0)
+                            {
+                                var attribute = valueMembers[0].GetCustomAttribute<EnumMemberAttribute>();
+                                if (attribute?.Value != null)
+                                {
+                                    names[i] = attribute.Value;
+                                }
+                            }
+                        }
+                        result = string.Join(", ", names);
                     }
                 }
             }
