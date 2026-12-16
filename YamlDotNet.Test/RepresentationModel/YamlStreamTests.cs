@@ -71,7 +71,7 @@ namespace YamlDotNet.Test.RepresentationModel
               key14: value14";
 
             var stream = new YamlStream();
-            stream.Load(new Parser(new Scanner(new StringReader(yaml), skipComments: false)));
+            stream.Load(new Parser(new Scanner(new StringReader(yaml), skipComments: false)), skipComments: true);
 
             var expected = new YamlMappingNode
             {
@@ -121,11 +121,25 @@ namespace YamlDotNet.Test.RepresentationModel
             expected.Load(new StringReader(yaml));
 
             var actual = new YamlStream();
-            actual.Load(new Parser(new Scanner(new StringReader(yaml), skipComments: false)));
+            actual.Load(new Parser(new Scanner(new StringReader(yaml), skipComments: false)), skipComments: true);
 
             Assert.Equal(
                 expected.Documents.Select(document => document.RootNode),
                 actual.Documents.Select(document => document.RootNode));
+        }
+
+        [Theory]
+        [InlineData("# comment\nkey: value")]
+        [InlineData("key: value # comment")]
+        public void LoadWithRetainedCommentsThrowsByDefault(string yaml)
+        {
+            var stream = new YamlStream();
+            var parser = new Parser(new Scanner(new StringReader(yaml), skipComments: false));
+
+            var exception = Assert.Throws<ArgumentException>(() => stream.Load(parser));
+
+            Assert.Equal("parser", exception.ParamName);
+            Assert.StartsWith("The current event is of an unsupported type.", exception.Message);
         }
 
         [Theory]

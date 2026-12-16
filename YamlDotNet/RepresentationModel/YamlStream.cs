@@ -99,8 +99,21 @@ namespace YamlDotNet.RepresentationModel
         /// </summary>
         public void Load(IParser parser)
         {
+            Load(parser, false);
+        }
+
+        /// <summary>
+        /// Loads the stream from the specified <see cref="IParser"/>.
+        /// </summary>
+        /// <param name="parser">The parser.</param>
+        /// <param name="skipComments">Indicates whether comment events should be skipped instead of being treated as unexpected events.</param>
+        public void Load(IParser parser, bool skipComments)
+        {
             documents.Clear();
-            parser = new CommentSkippingParser(parser);
+            if (skipComments)
+            {
+                parser = new CommentSkippingParser(parser);
+            }
             parser.Consume<StreamStart>();
             while (!parser.TryConsume<StreamEnd>(out var _))
             {
