@@ -454,6 +454,26 @@ namespace YamlDotNet.Test.Core
             yaml.Should().NotContain("\"");
         }
 
+        [Fact]
+        public void TagsWithoutAMatchingDirectiveAreWrittenVerbatim()
+        {
+            var sequence = new SequenceStart(AnchorName.Empty, "tag:example.com,2026:cats", false, SequenceStyle.Flow);
+            var scalar = PlainScalar("Tom").T("tag:example.com,2026:cat");
+
+            var yaml = EmittedTextFrom(StreamOf(DocumentWith(sequence, PlainScalar("Felix"), scalar, SequenceEnd)));
+
+            yaml.Should().Contain("!<tag:example.com,2026:cats> [Felix, !<tag:example.com,2026:cat> Tom]");
+            AssertSequenceOfEventsFrom(Yaml.ParserForText(yaml),
+                StreamStart,
+                DocumentStart(Implicit),
+                sequence,
+                PlainScalar("Felix"),
+                scalar,
+                SequenceEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
         private string Lines(params string[] lines)
         {
             return string.Join(Environment.NewLine, lines);
