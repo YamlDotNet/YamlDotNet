@@ -78,6 +78,8 @@ namespace YamlDotNet.Test.Serialization
         [InlineData("{a: b}", new[] { "a", "b" })]
         [InlineData("{'a': \"b\"}", new[] { "a", "b" })]
         [InlineData("a: b\r\nc: d", new[] { "a", "b", "c", "d" })]
+        [InlineData("!bla {a: b}", new[] { "a", "b" })]
+        [InlineData("!bla\r\na: b", new[] { "a", "b" })]
         public void MappingIsSerializable(string yaml, string[] expectedKeysAndValues)
         {
             var deserializer = new Deserializer();
