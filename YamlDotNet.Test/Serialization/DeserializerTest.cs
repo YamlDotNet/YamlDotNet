@@ -731,20 +731,49 @@ Property: test-property";
         }
 #endif
 
-#if NET6_0_OR_GREATER
         [Fact]
-        public void EnumDeserializationUsesEnumMemberAttribute()
+        public void EnumDeserializationPreservesTargetDefault()
         {
             var deserializer = new DeserializerBuilder().Build();
-            var yaml = "goodbye";
+            Assert.Equal(EnumMemberedEnum.Hello, deserializer.Deserialize<EnumMemberedEnum>("Hello"));
+#if NETFRAMEWORK
+            Assert.Throws<YamlException>(() => deserializer.Deserialize<EnumMemberedEnum>("goodbye"));
+#else
+            Assert.Equal(EnumMemberedEnum.Hello, deserializer.Deserialize<EnumMemberedEnum>("goodbye"));
+#endif
+        }
+
+        [Theory]
+        [InlineData("goodbye", EnumMemberedEnum.Hello)]
+        [InlineData("Hello", EnumMemberedEnum.Hello)]
+        [InlineData("No", EnumMemberedEnum.No)]
+        [InlineData("''", EnumMemberedEnum.EmptyValue)]
+        public void EnumDeserializationUsesEnumMemberAttribute(string yaml, EnumMemberedEnum expected)
+        {
+            var deserializer = new DeserializerBuilder().WithEnumMemberAttribute().Build();
             var actual = deserializer.Deserialize<EnumMemberedEnum>(yaml);
-            Assert.Equal(EnumMemberedEnum.Hello, actual);
+            Assert.Equal(expected, actual);
+        }
+
+        [Fact]
+        public void EnumDeserializationUsesEnumMemberAttributeInSequence()
+        {
+            var deserializer = new DeserializerBuilder().WithEnumMemberAttribute().Build();
+            var actual = deserializer.Deserialize<EnumMemberedEnum[]>("- goodbye");
+            Assert.Equal(new[] { EnumMemberedEnum.Hello }, actual);
+        }
+
+        [Fact]
+        public void EnumDeserializationRejectsUnknownMember()
+        {
+            var deserializer = new DeserializerBuilder().WithEnumMemberAttribute().Build();
+            Assert.Throws<YamlException>(() => deserializer.Deserialize<EnumMemberedEnum>("unknown-member"));
         }
 
         [Fact]
         public void EnumDeserializedUsesEnumNameWhenMemberIsEmpty()
         {
-            var deserializer = new DeserializerBuilder().Build();
+            var deserializer = new DeserializerBuilder().WithEnumMemberAttribute().Build();
             var yaml = "EmptyValue";
             var actual = deserializer.Deserialize<EnumMemberedEnum>(yaml);
             Assert.Equal(EnumMemberedEnum.EmptyValue, actual);
@@ -753,7 +782,7 @@ Property: test-property";
         [Fact]
         public void EnumDeserializedUsesEnumNameWhenMemberIsNull()
         {
-            var deserializer = new DeserializerBuilder().Build();
+            var deserializer = new DeserializerBuilder().WithEnumMemberAttribute().Build();
             var yaml = "NullValue";
             var actual = deserializer.Deserialize<EnumMemberedEnum>(yaml);
             Assert.Equal(EnumMemberedEnum.NullValue, actual);
@@ -773,7 +802,6 @@ Property: test-property";
             NullValue = 3
 
         }
-#endif
 
 #nullable enable
         public class NullableDefaultClass
