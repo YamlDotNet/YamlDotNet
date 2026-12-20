@@ -444,6 +444,25 @@ Value: foo");
         }
 
         [Fact]
+        public void RoundtripObjectWithGlobalTag()
+        {
+            var obj = new Example();
+
+            var result = DoRoundtripFromObjectTo<Example>(
+                obj,
+                new SerializerBuilder()
+                    .WithTagMapping("example", typeof(Example))
+                    .EnsureRoundtrip()
+                    .Build(),
+                new DeserializerBuilder()
+                    .WithTagMapping("example", typeof(Example))
+                    .Build()
+            );
+
+            result.Should().BeEquivalentTo(obj);
+        }
+
+        [Fact]
         public void RoundtripAnonymousType()
         {
             var data = new { Key = 3 };
