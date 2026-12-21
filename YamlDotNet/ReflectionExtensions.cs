@@ -318,21 +318,17 @@ namespace YamlDotNet
 
             return result;
 #else
+            // The compiler emits Flag and NullableFlags as public fields, not properties.
             var classAttributes = member.DeclaringType?.GetCustomAttributes(true);
-            var classAttribute = classAttributes.FirstOrDefault(x => x.GetType().FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
-            var defaultFlag = 0;
-            if (classAttribute != null)
-            {
-                var classAttributeType = classAttribute.GetType();
-                var classProperty = classAttributeType.GetProperty("Flag")!;
-                defaultFlag = (byte)classProperty.GetValue(classAttribute)!;
-            }
+            var classAttribute = classAttributes?.FirstOrDefault(x => x.GetType().FullName == "System.Runtime.CompilerServices.NullableContextAttribute");
+            var defaultFlag = classAttribute?.GetType().GetField("Flag")?.GetValue(classAttribute) as byte? ?? 0;
+
+            // we have a nullable context on that type, only allow null if the NullableAttribute is on the member.
             var memberAttributes = member.GetCustomAttributes(true);
             var memberAttribute = memberAttributes.FirstOrDefault(x => x.GetType().FullName == "System.Runtime.CompilerServices.NullableAttribute");
-            var memberAttributeType = memberAttribute?.GetType();
-            var memberProperty = memberAttributeType?.GetProperty("NullableFlags")!;
-            var flags = (byte[])memberProperty.GetValue(memberAttribute)!;
-            var result = flags.Any(x => x == 2) || defaultFlag == 2;
+            var flags = memberAttribute?.GetType().GetField("NullableFlags")?.GetValue(memberAttribute) as byte[];
+            var nullableFlag = flags?.Any(flag => flag == 2);
+            var result = nullableFlag ?? defaultFlag == 2;
             return result;
 #endif
         }
