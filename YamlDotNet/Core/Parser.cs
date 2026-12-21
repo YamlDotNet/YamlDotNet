@@ -70,6 +70,27 @@ namespace YamlDotNet.Core
         }
 
         /// <summary>
+        /// Moves the scanner to the next token that is not a comment, for a look-ahead.
+        /// The comments it passes follow the event that is being produced, so their events are queued after it.
+        /// </summary>
+        private bool MoveNextSkippingComments()
+        {
+            while (scanner.MoveNextWithoutConsuming())
+            {
+                if (scanner.Current is Comment commentToken)
+                {
+                    commentsAfterCurrentEvent.Enqueue(new Events.Comment(commentToken.Value, commentToken.IsInline, commentToken.Start, commentToken.End));
+                    scanner.ConsumeCurrent();
+                }
+                else
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="Parser"/> class.
         /// </summary>
         /// <param name="input">The input where the YAML stream is to be read.</param>
@@ -92,6 +113,7 @@ namespace YamlDotNet.Core
         public ParsingEvent? Current { get; private set; }
 
         private readonly EventQueue pendingEvents = new EventQueue();
+        private readonly Queue<ParsingEvent> commentsAfterCurrentEvent = new Queue<ParsingEvent>();
 
         /// <summary>
         /// Moves to the next event.
@@ -109,6 +131,11 @@ namespace YamlDotNet.Core
             {
                 // Generate the next event.
                 pendingEvents.Enqueue(StateMachine());
+
+                while (commentsAfterCurrentEvent.Count > 0)
+                {
+                    pendingEvents.Enqueue(commentsAfterCurrentEvent.Dequeue());
+                }
             }
 
             Current = pendingEvents.Dequeue();
@@ -597,7 +624,7 @@ namespace YamlDotNet.Core
                     // Read next token to ensure the error case spec test 'CXX2':
                     // "Mapping with anchor on document start line".
 
-                    if (!anchorName.IsEmpty && scanner.MoveNextWithoutConsuming())
+                    if (!anchorName.IsEmpty && MoveNextSkippingComments())
                     {
                         currentToken = scanner.Current;
                         if (currentToken is Error)
@@ -609,7 +636,7 @@ namespace YamlDotNet.Core
 
                     // Read next token to ensure the error case spec test 'T833':
 
-                    if (state == ParserState.FlowMappingKey && !(scanner.Current is FlowMappingEnd) && scanner.MoveNextWithoutConsuming())
+                    if (state == ParserState.FlowMappingKey && !(scanner.Current is FlowMappingEnd) && MoveNextSkippingComments())
                     {
                         currentToken = scanner.Current;
                         if (currentToken != null && !(currentToken is FlowEntry) && !(currentToken is FlowMappingEnd))
@@ -939,7 +966,7 @@ namespace YamlDotNet.Core
 
             // Read next token to ensure the error case spec test 'C2SP':
             // "Flow Mapping Key on two lines".
-            if (scanner.MoveNextWithoutConsuming())
+            if (MoveNextSkippingComments())
             {
                 currentToken = scanner.Current;
                 if (currentToken is Error errorToken && errorToken.Start.Index > current.End.Index)

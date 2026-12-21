@@ -357,6 +357,92 @@ namespace YamlDotNet.Test.Core
         }
 
         [Fact]
+        public void CommentAfterFlowSequenceIsReturned_Issue_1171()
+        {
+            AssertSequenceOfEventsFrom(new Parser(new Scanner(Yaml.ReaderForText("q: [x] # c\nr: x\n"), skipComments: false)),
+                StreamStart,
+                DocumentStart(Implicit),
+                BlockMappingStart,
+                PlainScalar("q").IsKey,
+                FlowSequenceStart,
+                PlainScalar("x"),
+                SequenceEnd,
+                InlineComment("c"),
+                PlainScalar("r").IsKey,
+                PlainScalar("x"),
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
+        [Fact]
+        public void CommentOnTheLineAfterFlowSequenceIsReturned_Issue_1171()
+        {
+            AssertSequenceOfEventsFrom(new Parser(new Scanner(Yaml.ReaderForText("- [x]\n# c\n- y\n"), skipComments: false)),
+                StreamStart,
+                DocumentStart(Implicit),
+                BlockSequenceStart,
+                FlowSequenceStart,
+                PlainScalar("x"),
+                SequenceEnd,
+                StandaloneComment("c"),
+                PlainScalar("y"),
+                SequenceEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
+        [Fact]
+        public void CommentAfterAnchoredScalarIsReturned_Issue_1171()
+        {
+            AssertSequenceOfEventsFrom(new Parser(new Scanner(Yaml.ReaderForText("a: &x v # c\nb: w\n"), skipComments: false)),
+                StreamStart,
+                DocumentStart(Implicit),
+                BlockMappingStart,
+                PlainScalar("a").IsKey,
+                PlainScalar("v", "x"),
+                InlineComment("c"),
+                PlainScalar("b").IsKey,
+                PlainScalar("w"),
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
+        [Theory]
+        [InlineData("q: {x: v # c\n}\n", null)]
+        [InlineData("q: {x: &a v # c\n}\n", "a")]
+        public void CommentAfterFlowMappingValueIsReturned_Issue_1171(string yaml, string anchor)
+        {
+            AssertSequenceOfEventsFrom(new Parser(new Scanner(Yaml.ReaderForText(yaml), skipComments: false)),
+                StreamStart,
+                DocumentStart(Implicit),
+                BlockMappingStart,
+                PlainScalar("q").IsKey,
+                FlowMappingStart,
+                PlainScalar("x").IsKey,
+                PlainScalar("v", anchor),
+                InlineComment("c"),
+                MappingEnd,
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
+        [Fact]
+        public void MissingCommaAfterCommentInFlowMappingIsStillAnError()
+        {
+            var parser = new Parser(new Scanner(Yaml.ReaderForText("{a: b # c\n c: d}\n"), skipComments: false));
+
+            Assert.Throws<SemanticErrorException>(() =>
+            {
+                while (parser.MoveNext())
+                {
+                }
+            });
+        }
+
+        [Fact]
         public void CommentsAreOmittedUnlessRequested()
         {
             AssertSequenceOfEventsFrom(Yaml.ParserForText(@"
