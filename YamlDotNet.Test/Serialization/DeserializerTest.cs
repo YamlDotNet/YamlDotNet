@@ -554,6 +554,32 @@ Test: test 123
         }
 
         [Fact]
+        public void EnforceNullableTypesWhenNullableAllowsNull()
+        {
+            var deserializer = new DeserializerBuilder().WithEnforceNullability().Build();
+            var yaml = @"
+Test: null
+";
+            var o = deserializer.Deserialize<NullableClass>(yaml);
+
+            Assert.Null(o.Test);
+        }
+
+        [Fact]
+        public void EnforceNullableWhenClassIsDefaultNullableAllowsNullOnNullableMembers()
+        {
+            var deserializer = new DeserializerBuilder().WithEnforceNullability().Build();
+            var yaml = @"
+TestString: null
+TestBool: null
+";
+            var o = deserializer.Deserialize<NullableDefaultClass>(yaml);
+
+            Assert.Null(o.TestString);
+            Assert.Null(o.TestBool);
+        }
+
+        [Fact]
         public void SerializeStateMethodsGetCalledOnce()
         {
             var yaml = "Test: Hi";
@@ -793,6 +819,11 @@ Property: test-property";
         public class NonNullableClass
         {
             public string Test { get; set; } = "Some default value";
+        }
+
+        public class NullableClass
+        {
+            public string? Test { get; set; } = "Some default value";
         }
 #nullable disable
 
