@@ -280,6 +280,15 @@ stringWriter.ToString().NormalizeNewLines().TrimNewLines());
             Assert.Throws<AnchorNotFoundException>(() => original.Load(Yaml.ReaderFrom("invalid-reference.yaml")));
         }
 
+        [Theory]
+        [InlineData("&a\n: *z *a\n:")]
+        [InlineData("key: [1, 2\nnext")]
+        public void LoadMalformedYamlThrowsYamlException(string yaml)
+        {
+            var stream = new YamlStream();
+            Assert.ThrowsAny<YamlException>(() => stream.Load(new StringReader(yaml)));
+        }
+
         [Fact]
         public void CanReadValueWithQuotes()
         {

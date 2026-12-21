@@ -109,7 +109,10 @@ namespace YamlDotNet.RepresentationModel
                 state.Unnest();
             }
 
-            throw new ArgumentException("The current event is of an unsupported type.", nameof(parser));
+            var current = parser.Current;
+            throw current == null
+                ? new SemanticErrorException("Expected a node, got nothing.")
+                : new SemanticErrorException(current.Start, current.End, $"Expected a node, got '{current.GetType().Name}'.");
         }
 
         /// <summary>
