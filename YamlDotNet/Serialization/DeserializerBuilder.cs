@@ -88,7 +88,7 @@ namespace YamlDotNet.Serialization
             typeInspectorFactories.Add(typeof(CachedTypeInspector), inner => new CachedTypeInspector(inner));
             typeInspectorFactories.Add(typeof(NamingConventionTypeInspector), inner => namingConvention is NullNamingConvention ? inner : new NamingConventionTypeInspector(inner, namingConvention));
             typeInspectorFactories.Add(typeof(YamlAttributesTypeInspector), inner => new YamlAttributesTypeInspector(inner));
-            typeInspectorFactories.Add(typeof(YamlAttributeOverridesInspector), inner => overrides != null ? new YamlAttributeOverridesInspector(inner, overrides.Clone()) : inner);
+            typeInspectorFactories.Add(typeof(YamlAttributeOverridesInspector), inner => overrides != null ? new YamlAttributeOverridesInspector(inner, overrides.Clone()) { UseEnumMemberAttribute = useEnumMemberAttribute } : inner);
             typeInspectorFactories.Add(typeof(ReadableAndWritablePropertiesTypeInspector), inner => new ReadableAndWritablePropertiesTypeInspector(inner));
 
             typeConverter = new ReflectionTypeConverter();
@@ -140,12 +140,12 @@ namespace YamlDotNet.Serialization
         /// <returns></returns>
         public ITypeInspector BuildTypeInspector()
         {
-            ITypeInspector innerInspector = new WritablePropertiesTypeInspector(typeResolver, includeNonPublicProperties);
+            ITypeInspector innerInspector = new WritablePropertiesTypeInspector(typeResolver, includeNonPublicProperties) { UseEnumMemberAttribute = useEnumMemberAttribute };
 
             if (!ignoreFields)
             {
                 innerInspector = new CompositeTypeInspector(
-                    new ReadableFieldsTypeInspector(typeResolver),
+                    new ReadableFieldsTypeInspector(typeResolver) { UseEnumMemberAttribute = useEnumMemberAttribute },
                     innerInspector
                 );
             }

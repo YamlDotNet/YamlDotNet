@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using YamlDotNet.Core;
 using YamlDotNet.Serialization.Converters;
 using YamlDotNet.Serialization.NamingConventions;
+using YamlDotNet.Serialization.TypeInspectors;
 
 namespace YamlDotNet.Serialization
 {
@@ -43,6 +44,7 @@ namespace YamlDotNet.Serialization
         internal readonly YamlAttributeOverrides overrides;
         internal readonly LazyComponentRegistrationList<Nothing, IYamlTypeConverter> typeConverterFactories;
         internal readonly LazyComponentRegistrationList<ITypeInspector, ITypeInspector> typeInspectorFactories;
+        internal bool useEnumMemberAttribute = ReflectionTypeInspector.DefaultUseEnumMemberAttribute;
         internal bool ignoreFields;
         internal bool includeNonPublicProperties;
         internal Settings settings;
@@ -112,6 +114,16 @@ namespace YamlDotNet.Serialization
         public TBuilder WithEnumNamingConvention(INamingConvention enumNamingConvention)
         {
             this.enumNamingConvention = enumNamingConvention;
+            return Self;
+        }
+
+        /// <summary>
+        /// Uses <see cref="System.Runtime.Serialization.EnumMemberAttribute.Value"/> for enum names.
+        /// This is opt-in on .NET Framework and enabled by default on other targets.
+        /// </summary>
+        public TBuilder WithEnumMemberAttribute()
+        {
+            useEnumMemberAttribute = true;
             return Self;
         }
 
