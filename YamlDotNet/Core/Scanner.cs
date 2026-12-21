@@ -2203,7 +2203,7 @@ namespace YamlDotNet.Core
                     }
                     if (flowLevel > 0 && cursor.LineOffset < currentIndent)
                     {
-                        throw new InvalidOperationException();
+                        throw new SyntaxErrorException(start, cursor.Mark(), "While scanning a plain scalar, found a line that is not indented enough for the flow collection it is in.");
                     }
                     // Copy the character.
 
