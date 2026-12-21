@@ -51,6 +51,19 @@ namespace YamlDotNet.Test.Serialization
             Roundtrip(obj).Id.Should().BeNull();
         }
 
+        [Theory]
+        [InlineData("null")]
+        [InlineData("Null")]
+        [InlineData("NULL")]
+        [InlineData("~")]
+        [InlineData("")]
+        public void NullableGuid_DeserializesYamlNullScalars(string yamlNull)
+        {
+            var deserializer = new DeserializerBuilder().Build();
+            var yaml = "Id: " + yamlNull;
+            deserializer.Deserialize<NullableGuidHolder>(yaml).Id.Should().BeNull();
+        }
+
         // -- TimeSpan -----------------------------------------------------------
 
         [Fact]
