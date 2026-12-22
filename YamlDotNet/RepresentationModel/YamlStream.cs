@@ -99,12 +99,51 @@ namespace YamlDotNet.RepresentationModel
         /// </summary>
         public void Load(IParser parser)
         {
+            Load(parser, false);
+        }
+
+        /// <summary>
+        /// Loads the stream from the specified <see cref="IParser"/>.
+        /// </summary>
+        /// <param name="parser">The parser.</param>
+        /// <param name="skipComments">Indicates whether comment events should be skipped instead of being treated as unexpected events.</param>
+        public void Load(IParser parser, bool skipComments)
+        {
             documents.Clear();
+            if (skipComments)
+            {
+                parser = new CommentSkippingParser(parser);
+            }
             parser.Consume<StreamStart>();
             while (!parser.TryConsume<StreamEnd>(out var _))
             {
                 var document = new YamlDocument(parser, MaxDepth);
                 documents.Add(document);
+            }
+        }
+
+        private sealed class CommentSkippingParser : IParser
+        {
+            private readonly IParser innerParser;
+
+            public CommentSkippingParser(IParser innerParser)
+            {
+                this.innerParser = innerParser;
+            }
+
+            public ParsingEvent? Current => innerParser.Current;
+
+            public bool MoveNext()
+            {
+                while (innerParser.MoveNext())
+                {
+                    if (innerParser.Current is not Comment)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
 
