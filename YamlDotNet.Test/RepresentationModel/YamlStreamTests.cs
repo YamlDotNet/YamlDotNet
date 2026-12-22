@@ -280,6 +280,31 @@ stringWriter.ToString().NormalizeNewLines().TrimNewLines());
             Assert.Throws<AnchorNotFoundException>(() => original.Load(Yaml.ReaderFrom("invalid-reference.yaml")));
         }
 
+        [Theory]
+        [InlineData("&a\n: *z *a\n:")]
+        [InlineData(": *z *a\n:")]
+        [InlineData("key: *z *a\n")]
+        public void LoadMalformedAliasFollowedByAliasThrowsYamlException(string yaml)
+        {
+            var stream = new YamlStream();
+
+            var exception = Assert.ThrowsAny<YamlException>(() => stream.Load(new StringReader(yaml)));
+
+            exception.Should().NotBeOfType<ArgumentException>();
+            exception.Start.Should().NotBe(Mark.Empty);
+        }
+
+        [Fact]
+        public void LoadValidAliasMappingStillSucceeds()
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader("foo: &a bar\nbaz: *a\n*a: baz\n"));
+
+            stream.Documents.Should().HaveCount(1);
+            var mapping = stream.Documents[0].RootNode.Should().BeOfType<YamlMappingNode>().Subject;
+            mapping.Children.Should().HaveCount(3);
+        }
+
         [Fact]
         public void CanReadValueWithQuotes()
         {

@@ -356,6 +356,40 @@ namespace YamlDotNet.Test.Core
                 StreamEnd);
         }
 
+        [Theory]
+        [InlineData("&a\n: *z *a\n:")]
+        [InlineData(": *z *a\n:")]
+        [InlineData("key: *z *a\n")]
+        public void AliasFollowedByAliasInBlockMappingIsRejected_Issue_1180(string yaml)
+        {
+            var parser = Yaml.ParserForText(yaml);
+
+            Assert.Throws<SemanticErrorException>(() =>
+            {
+                while (parser.MoveNext())
+                {
+                }
+            });
+        }
+
+        [Fact]
+        public void AliasKeysWithValueIndicatorStillParse_Issue_1180()
+        {
+            AssertSequenceOfEventsFrom(Yaml.ParserForText("foo: &a bar\nbaz: *a\n*a: baz\n"),
+                StreamStart,
+                DocumentStart(Implicit),
+                BlockMappingStart,
+                PlainScalar("foo").IsKey,
+                PlainScalar("bar", "a"),
+                PlainScalar("baz").IsKey,
+                AnchorAlias("a"),
+                AnchorAlias("a"),
+                PlainScalar("baz"),
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
         [Fact]
         public void CommentsAreOmittedUnlessRequested()
         {
