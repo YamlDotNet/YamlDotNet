@@ -23,6 +23,7 @@ using System;
 using System.Globalization;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
+using YamlDotNet.Serialization.NodeDeserializers;
 
 namespace YamlDotNet.Serialization.Converters
 {
@@ -59,8 +60,9 @@ namespace YamlDotNet.Serialization.Converters
         /// <remarks>On deserializing, all formats in the list are used for conversion.</remarks>
         public override object ReadYaml(IParser parser, Type type, ObjectDeserializer rootDeserializer)
         {
-            var value = ConsumeScalarValue(parser);
-            if (string.IsNullOrEmpty(value))
+            var scalar = parser.Consume<Scalar>();
+            var value = scalar.Value;
+            if (string.IsNullOrEmpty(value) || NullNodeDeserializer.NodeIsNull(scalar))
             {
                 return null!;
             }

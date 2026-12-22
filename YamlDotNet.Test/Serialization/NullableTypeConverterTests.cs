@@ -201,6 +201,55 @@ namespace YamlDotNet.Test.Serialization
         }
 #endif
 
+        // -- YAML null scalars ----------------------------------------------------
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("Null")]
+        [InlineData("NULL")]
+        [InlineData("~")]
+        [InlineData("")]
+        public void NullableTypes_DeserializeYamlNullScalars(string yamlNull)
+        {
+            var deserializer = new DeserializerBuilder().Build();
+
+            deserializer.Deserialize<NullableGuidHolder>("Id: " + yamlNull).Id.Should().BeNull();
+            deserializer.Deserialize<NullableTimeSpanHolder>("Duration: " + yamlNull).Duration.Should().BeNull();
+            deserializer.Deserialize<NullableUriHolder>("Endpoint: " + yamlNull).Endpoint.Should().BeNull();
+            deserializer.Deserialize<NullableSystemTypeHolder>("Type: " + yamlNull).Type.Should().BeNull();
+        }
+
+        [Theory]
+        [InlineData("null")]
+        [InlineData("~")]
+        public void NullableDateTypes_WithConverters_DeserializeYamlNullScalars(string yamlNull)
+        {
+            var deserializer = new DeserializerBuilder()
+                .WithTypeConverter(new DateTimeConverter())
+                .WithTypeConverter(new DateTimeOffsetConverter())
+#if NET6_0_OR_GREATER
+                .WithTypeConverter(new DateOnlyConverter())
+                .WithTypeConverter(new TimeOnlyConverter())
+#endif
+                .Build();
+            var deserializer8601 = new DeserializerBuilder().WithTypeConverter(new DateTime8601Converter()).Build();
+
+            deserializer.Deserialize<NullableDateTimeHolder>("When: " + yamlNull).When.Should().BeNull();
+            deserializer8601.Deserialize<NullableDateTimeHolder>("When: " + yamlNull).When.Should().BeNull();
+            deserializer.Deserialize<NullableDateTimeOffsetHolder>("Stamp: " + yamlNull).Stamp.Should().BeNull();
+#if NET6_0_OR_GREATER
+            deserializer.Deserialize<NullableDateOnlyHolder>("Day: " + yamlNull).Day.Should().BeNull();
+            deserializer.Deserialize<NullableTimeOnlyHolder>("At: " + yamlNull).At.Should().BeNull();
+#endif
+        }
+
+        [Fact]
+        public void NullableUri_WithQuotedNull_IsNotNull()
+        {
+            var deserializer = new DeserializerBuilder().Build();
+            deserializer.Deserialize<NullableUriHolder>("Endpoint: \"null\"").Endpoint.Should().Be(new Uri("null", UriKind.Relative));
+        }
+
         // -- Helpers ------------------------------------------------------------
 
         private static T Roundtrip<T>(T obj)
@@ -222,6 +271,7 @@ namespace YamlDotNet.Test.Serialization
 
 #nullable enable
         private class NullableUriHolder { public Uri? Endpoint { get; set; } }
+        private class NullableSystemTypeHolder { public Type? Type { get; set; } }
 #nullable restore
     }
 }
