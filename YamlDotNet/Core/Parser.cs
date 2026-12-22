@@ -814,12 +814,6 @@ namespace YamlDotNet.Core
                 return ProcessEmptyScalar(value.End);
             }
 
-            else if (current is AnchorAlias anchorAlias)
-            {
-                Skip();
-                return new Events.AnchorAlias(anchorAlias.Value, anchorAlias.Start, anchorAlias.End);
-            }
-
             else if (current is BlockEnd blockEnd)
             {
                 state = states.Pop();
