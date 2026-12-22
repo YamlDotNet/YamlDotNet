@@ -96,6 +96,93 @@ namespace YamlDotNet.Test.Serialization
             serializer.Serialize(buffer, node);
             Assert.Equal(yaml.NormalizeNewLines(), buffer.ToString().TrimEnd('\r', '\n', '.'));
         }
+
+        [Fact]
+        public void MappingIsSerializableAsJson()
+        {
+            var node = new YamlMappingNode
+            {
+                { "ingredients", new YamlSequenceNode() { "sugar", "water", "purple" } }
+            };
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(node).Trim();
+            Assert.Equal("{\"ingredients\": [\"sugar\", \"water\", \"purple\"]}", json);
+        }
+
+        [Fact]
+        public void DocumentIsSerializableAsJson()
+        {
+            var node = new YamlMappingNode
+            {
+                { "ingredients", new YamlSequenceNode() { "sugar", "water", "purple" } }
+            };
+            var document = new YamlDocument(node);
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(document).Trim();
+            Assert.Equal("{\"ingredients\": [\"sugar\", \"water\", \"purple\"]}", json);
+        }
+
+        [Fact]
+        public void StreamIsSerializableAsJson()
+        {
+            var node = new YamlMappingNode
+            {
+                { "ingredients", new YamlSequenceNode() { "sugar", "water", "purple" } }
+            };
+            var stream = new YamlStream(new YamlDocument(node));
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(stream).Trim();
+            Assert.Equal("[{\"ingredients\": [\"sugar\", \"water\", \"purple\"]}]", json);
+        }
+
+        [Fact]
+        public void ScalarIsSerializableAsJson()
+        {
+            var node = new YamlScalarNode("hello");
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(node).Trim();
+            Assert.Equal("\"hello\"", json);
+        }
+
+        [Fact]
+        public void NodesInsideObjectGraphAreSerializableAsJson()
+        {
+            var node = new YamlMappingNode
+            {
+                { "ingredients", new YamlSequenceNode() { "sugar", "water", "purple" } }
+            };
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(new { Recipe = node }).Trim();
+            Assert.Equal("{\"Recipe\": {\"ingredients\": [\"sugar\", \"water\", \"purple\"]}}", json);
+        }
+
+        [Fact]
+        public void ParsedNodesAreSerializableAsJson()
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader("name: sugar\ncount: 3\nenabled: true\nmissing: null\nquoted: '42'\ntagged: !!str 7\nanchored: &a 5\n"));
+
+            var serializer = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+            var json = serializer.Serialize(stream.Documents[0].RootNode).Trim();
+            Assert.Equal("{\"name\": \"sugar\", \"count\": 3, \"enabled\": true, \"missing\": null, \"quoted\": \"42\", \"tagged\": \"7\", \"anchored\": 5}", json);
+        }
     }
 
     public class ByteArrayConverter : IYamlTypeConverter

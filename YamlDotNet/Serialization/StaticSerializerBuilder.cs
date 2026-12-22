@@ -378,6 +378,7 @@ namespace YamlDotNet.Serialization
                 .WithTypeConverter(new TimeSpanConverter(true), w => w.InsteadOf<TimeSpanConverter>())
                 .WithTypeConverter(new UriConverter(true), w => w.InsteadOf<UriConverter>())
                 .WithTypeConverter(new DateTime8601Converter(ScalarStyle.DoubleQuoted))
+                .WithTypeConverter(new YamlNodeConverter())
 #if NET6_0_OR_GREATER
                 .WithTypeConverter(new DateOnlyConverter(doubleQuotes: true))
                 .WithTypeConverter(new TimeOnlyConverter(doubleQuotes: true))
