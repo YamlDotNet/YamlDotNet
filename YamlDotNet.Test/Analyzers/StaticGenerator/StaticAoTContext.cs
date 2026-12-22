@@ -19,11 +19,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System.Collections.Generic;
 using YamlDotNet.Serialization;
 
 namespace YamlDotNet.Test.Analyzers.StaticGenerator
 {
     [YamlStaticContext]
+    [YamlSerializable(typeof(GenericOuter<string>.Middle<int>.Inner<long>))]
+    [YamlSerializable(typeof(GenericHolder<GenericOuter<string>.Middle<int>.Inner<long>>))]
+    [YamlSerializable(typeof(GenericEmpty<int[,]>))]
+    [YamlSerializable(typeof(IDictionary<long, string>))]
     public partial class StaticContext : YamlDotNet.Serialization.StaticContext
     {
     }

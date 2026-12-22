@@ -134,6 +134,15 @@ namespace YamlDotNet.Serialization.ObjectFactories
             return new GenericReadOnlyDictionaryToNonGenericAdapter<TKey, TValue>(dictionary);
         }
 
+        /// <summary>
+        /// Wraps a generic dictionary so that it can be traversed as a mapping.
+        /// </summary>
+        protected static IDictionary AdaptDictionary<TKey, TValue>(IDictionary<TKey, TValue> dictionary)
+            where TKey : notnull
+        {
+            return new GenericDictionaryToNonGenericAdapter<TKey, TValue>(dictionary);
+        }
+
         public abstract void ExecuteOnDeserializing(object value);
 
         public abstract void ExecuteOnDeserialized(object value);

@@ -66,6 +66,11 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                             {
                                 AddSerializableClass(type);
                             }
+                            else if (type.TypeKind == TypeKind.Interface &&
+                                type.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.IDictionary<TKey, TValue>")
+                            {
+                                CheckForSupportedGeneric(type);
+                            }
                         }
                     }
 
@@ -192,7 +197,8 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 Classes.Add(sanitizedTypeName, new ClassObject(sanitizedTypeName, (INamedTypeSymbol)type, isListOverride: true));
                 CheckForSupportedGeneric(((INamedTypeSymbol)type).TypeArguments[0]);
             }
-            else if (typeName.StartsWith("System.Collections.Generic.IReadOnlyDictionary"))
+            else if (typeName.StartsWith("System.Collections.Generic.IReadOnlyDictionary<") ||
+                typeName.StartsWith("System.Collections.Generic.IDictionary<"))
             {
                 Classes.Add(sanitizedTypeName, new ClassObject(sanitizedTypeName, (INamedTypeSymbol)type, isDictionaryOverride: true));
                 CheckForSupportedGeneric(((INamedTypeSymbol)type).TypeArguments[1]);

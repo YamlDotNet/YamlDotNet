@@ -22,6 +22,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using Xunit;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
@@ -214,9 +215,101 @@ SomeDictionary:
             Assert.Equal(2, dictionary.Count);
             Assert.Equal("b", dictionary["a"]);
             Assert.Equal("d", dictionary["c"]);
+
+            var serializer = new StaticSerializerBuilder(new StaticContext()).Build();
+            var roundTrip = deserializer.Deserialize<ReadOnlyDictionaryClass>(serializer.Serialize(actual));
+            Assert.Equal("b", roundTrip.Test["a"]);
+        }
+
+        [Fact]
+        public void InterfaceDictionariesAreDeserialized()
+        {
+            var yaml = "Test:\n  a: b\nNested:\n  42:\n    inner: value\n";
+            var context = new StaticContext();
+            var deserializer = new StaticDeserializerBuilder(context).Build();
+            var actual = deserializer.Deserialize<InterfaceDictionaryClass>(yaml);
+
+            Assert.IsType<Dictionary<string, string>>(actual.Test);
+            Assert.Equal("b", actual.Test["a"]);
+            Assert.IsType<Dictionary<int, IDictionary<string, string>>>(actual.Nested);
+            Assert.Equal("value", actual.Nested[42]["inner"]);
+
+            var serializer = new StaticSerializerBuilder(context).Build();
+            var roundTrip = deserializer.Deserialize<InterfaceDictionaryClass>(serializer.Serialize(actual));
+            Assert.Equal("b", roundTrip.Test["a"]);
+            Assert.Equal("value", roundTrip.Nested[42]["inner"]);
+
+            var root = deserializer.Deserialize<IDictionary<long, string>>("123: root\n");
+            Assert.IsType<Dictionary<long, string>>(root);
+            Assert.Equal("root", root[123]);
+        }
+
+        [Fact]
+        public void GenericOnlyInterfaceDictionarySerializesAsMapping()
+        {
+            var model = new InterfaceDictionaryClass
+            {
+                Test = new GenericOnlyDictionary<string, string> { ["key"] = "value" },
+                Nested = new Dictionary<int, IDictionary<string, string>>()
+            };
+            var context = new StaticContext();
+            var yaml = new StaticSerializerBuilder(context).Build().Serialize(model);
+            var actual = new StaticDeserializerBuilder(context).Build().Deserialize<InterfaceDictionaryClass>(yaml);
+
+            Assert.Equal("value", actual.Test["key"]);
+        }
+
+        [Fact]
+        public void ConverterAttributesArePreservedAndUsed()
+        {
+            var context = new StaticContext();
+            var inspector = context.GetTypeInspector();
+            var properties = inspector.GetProperties(typeof(AttributedConverterClass), null).ToArray();
+            foreach (var name in new[] { "Value", "Field" })
+            {
+                var descriptor = properties.Single(p => p.Name == name);
+                Assert.Equal(typeof(PrefixConverter<int>), descriptor.ConverterType);
+                Assert.Equal(typeof(PrefixConverter<int>), descriptor.GetCustomAttribute<YamlConverterAttribute>().ConverterType);
+                Assert.Equal(typeof(PrefixConverter<int>), inspector.GetProperty(typeof(AttributedConverterClass), null, name.ToLowerInvariant(), false, true).ConverterType);
+            }
+
+            var converter = new PrefixConverter<int>();
+            var serializer = new StaticSerializerBuilder(context).WithTypeConverter(converter).Build();
+            var deserializer = new StaticDeserializerBuilder(context).WithTypeConverter(converter).Build();
+            var yaml = serializer.Serialize(new AttributedConverterClass { Value = "first", Field = "second" });
+            Assert.Contains("# A description", yaml);
+            Assert.Contains("alias: converted-first", yaml);
+            Assert.Contains("converted-second", yaml);
+            var actual = deserializer.Deserialize<AttributedConverterClass>(yaml);
+            Assert.Equal("first", actual.Value);
+            Assert.Equal("second", actual.Field);
         }
 
 #if NET8_0_OR_GREATER
+        [Fact]
+        public void InitOnlyPropertiesAreReadableButNotWritable()
+        {
+            var context = new StaticContext();
+            var inspector = context.GetTypeInspector();
+            var property = inspector.GetProperty(typeof(InitOnlyClass), null, "Value", false, false);
+            Assert.False(property.CanWrite);
+            Assert.False(inspector.GetProperty(typeof(InitOnlyClass), null, "value", false, true).CanWrite);
+            Assert.False(System.Linq.Enumerable.Single(inspector.GetProperties(typeof(InitOnlyClass), null), p => p.Name == "Value").CanWrite);
+            Assert.True(inspector.GetProperty(typeof(InitOnlyClass), null, "Writable", false, false).CanWrite);
+            Assert.False(inspector.GetProperty(typeof(InitOnlyStruct), null, "Value", false, false).CanWrite);
+            Assert.False(inspector.GetProperty(typeof(RequiredInitOnlyClass), null, "Value", false, false).CanWrite);
+
+            var serializer = new StaticSerializerBuilder(context).Build();
+            Assert.Contains("Value: initial", serializer.Serialize(new InitOnlyClass()));
+            Assert.Equal("Value: initial", serializer.Serialize(new InitOnlyStruct { Value = "initial" }).TrimNewLines());
+            Assert.Equal("Value: initial", serializer.Serialize(new RequiredInitOnlyClass { Value = "initial" }).TrimNewLines());
+
+            var actual = new StaticDeserializerBuilder(context).Build().Deserialize<InitOnlyClass>("Writable: changed");
+            Assert.Equal("initial", actual.Value);
+            Assert.Equal("changed", actual.Writable);
+            Assert.Throws<YamlException>(() => new StaticDeserializerBuilder(context).Build().Deserialize<InitOnlyClass>("Value: changed"));
+        }
+
         [Fact]
         public void RequiredMembersWork()
         {
@@ -233,6 +326,38 @@ Value: 42
             Assert.Equal(yaml.NormalizeNewLines().TrimNewLines(), actualYaml.NormalizeNewLines().TrimNewLines());
         }
 #endif
+        [Fact]
+        public void ClosedNestedGenericTypesRoundTrip()
+        {
+            var model = new GenericHolder<GenericOuter<string>.Middle<int>.Inner<long>>
+            {
+                Value = new GenericOuter<string>.Middle<int>.Inner<long>
+                {
+                    OuterValue = "outer",
+                    MiddleValue = 42,
+                    InnerValue = 123
+                }
+            };
+            var context = new StaticContext();
+            var yaml = new StaticSerializerBuilder(context).Build().Serialize(model);
+            var actual = new StaticDeserializerBuilder(context).Build()
+                .Deserialize<GenericHolder<GenericOuter<string>.Middle<int>.Inner<long>>>(yaml);
+
+            Assert.Equal("outer", actual.Value.OuterValue);
+            Assert.Equal(42, actual.Value.MiddleValue);
+            Assert.Equal(123, actual.Value.InnerValue);
+        }
+
+        [Fact]
+        public void GenericArrayTypeArgumentsRetainTheirRank()
+        {
+            var context = new StaticContext();
+            var value = new GenericEmpty<int[,]> { Name = "array" };
+            var yaml = new StaticSerializerBuilder(context).Build().Serialize(value);
+            var actual = new StaticDeserializerBuilder(context).Build().Deserialize<GenericEmpty<int[,]>>(yaml);
+
+            Assert.Equal("array", actual.Name);
+        }
 
 #if NET6_0_OR_GREATER
         [Fact]
@@ -560,6 +685,61 @@ prop2:
         public IReadOnlyDictionary<string, string> Test { get; set; }
     }
 
+    [YamlSerializable]
+    public class InterfaceDictionaryClass
+    {
+        public IDictionary<string, string> Test { get; set; }
+        public IDictionary<int, IDictionary<string, string>> Nested { get; set; }
+    }
+
+    public class GenericOnlyDictionary<TKey, TValue> : IDictionary<TKey, TValue>
+    {
+        private readonly Dictionary<TKey, TValue> inner = new Dictionary<TKey, TValue>();
+
+        public TValue this[TKey key] { get => inner[key]; set => inner[key] = value; }
+        public ICollection<TKey> Keys => inner.Keys;
+        public ICollection<TValue> Values => inner.Values;
+        public int Count => inner.Count;
+        public bool IsReadOnly => false;
+        public void Add(TKey key, TValue value) => inner.Add(key, value);
+        public void Add(KeyValuePair<TKey, TValue> item) => ((ICollection<KeyValuePair<TKey, TValue>>)inner).Add(item);
+        public void Clear() => inner.Clear();
+        public bool Contains(KeyValuePair<TKey, TValue> item) => ((ICollection<KeyValuePair<TKey, TValue>>)inner).Contains(item);
+        public bool ContainsKey(TKey key) => inner.ContainsKey(key);
+        public void CopyTo(KeyValuePair<TKey, TValue>[] array, int index) => ((ICollection<KeyValuePair<TKey, TValue>>)inner).CopyTo(array, index);
+        public IEnumerator<KeyValuePair<TKey, TValue>> GetEnumerator() => inner.GetEnumerator();
+        public bool Remove(TKey key) => inner.Remove(key);
+        public bool Remove(KeyValuePair<TKey, TValue> item) => ((ICollection<KeyValuePair<TKey, TValue>>)inner).Remove(item);
+        public bool TryGetValue(TKey key, out TValue value) => inner.TryGetValue(key, out value);
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [YamlSerializable]
+    public class AttributedConverterClass
+    {
+        [YamlConverter(typeof(PrefixConverter<int>))]
+        [YamlMember(Alias = "alias", Description = "A description")]
+        public string Value { get; set; }
+
+        [YamlConverter(typeof(PrefixConverter<int>))]
+        public string Field;
+    }
+
+    public class PrefixConverter<T> : IYamlTypeConverter
+    {
+        public bool Accepts(Type type) => false;
+
+        public object ReadYaml(IParser parser, Type type, ObjectDeserializer rootDeserializer)
+        {
+            return parser.Consume<Scalar>().Value.Substring("converted-".Length);
+        }
+
+        public void WriteYaml(IEmitter emitter, object value, Type type, ObjectSerializer serializer)
+        {
+            emitter.Emit(new Scalar("converted-" + value));
+        }
+    }
+
     public interface InterfaceLists<TType> : InterfaceLists where TType : IEnumerable
     {
         TType Test { get; set; }
@@ -578,12 +758,53 @@ prop2:
 
 #if NET8_0_OR_GREATER
     [YamlSerializable]
+    public class InitOnlyClass
+    {
+        public string Value { get; init; } = "initial";
+        public string Writable { get; set; }
+    }
+
+    [YamlSerializable]
+    public struct InitOnlyStruct
+    {
+        public string Value { get; init; }
+    }
+
+    [YamlSerializable]
+    public class RequiredInitOnlyClass
+    {
+        public required string Value { get; init; }
+    }
+
+    [YamlSerializable]
     public class RequiredMemberClass
     {
         public required string Name { get; set; }
         public required int Value { get; set; }
     }
 #endif
+    public class GenericOuter<TOuter>
+    {
+        public class Middle<TMiddle>
+        {
+            public class Inner<TInner>
+            {
+                public TOuter OuterValue { get; set; }
+                public TMiddle MiddleValue { get; set; }
+                public TInner InnerValue { get; set; }
+            }
+        }
+    }
+
+    public class GenericHolder<T>
+    {
+        public T Value { get; set; }
+    }
+
+    public class GenericEmpty<T>
+    {
+        public string Name { get; set; }
+    }
 
     public static class FixtureModels
     {

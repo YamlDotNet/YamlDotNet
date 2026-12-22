@@ -247,6 +247,7 @@ namespace YamlDotNet.Analyzers.StaticGenerator
 
         private void WriteGetDictionaryMethod(SerializableSyntaxReceiver syntaxReceiver)
         {
+            var interfaceDictionaries = syntaxReceiver.Classes.Values.Where(c => c.IsDictionaryOverride).ToList();
             // Types that implement only IReadOnlyDictionary<,> are not an IDictionary,
             // so the traversal needs them adapted to be written as a mapping.
             var readOnlyDictionaries = new List<(string ClassName, string KeyType, string ValueType)>();
@@ -274,13 +275,27 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 }
             }
 
-            if (readOnlyDictionaries.Count == 0)
+            if (interfaceDictionaries.Count == 0 && readOnlyDictionaries.Count == 0)
             {
                 return;
             }
 
             Write("public override bool GetDictionary(YamlDotNet.Serialization.IObjectDescriptor descriptor, out System.Collections.IDictionary dictionary, out Type[] genericArguments)");
             Write("{"); Indent();
+            foreach (var classObject in interfaceDictionaries)
+            {
+                var type = (INamedTypeSymbol)classObject.ModuleSymbol;
+                var className = type.GetFullName().Replace("?", string.Empty);
+                var keyType = type.TypeArguments[0].GetFullName().Replace("?", string.Empty);
+                var valueType = type.TypeArguments[1].GetFullName().Replace("?", string.Empty);
+                var adapter = type.Name == "IDictionary" ? "AdaptDictionary" : "AdaptReadOnlyDictionary";
+                Write($"if (descriptor.Type == typeof({className}) && descriptor.Value is {className})");
+                Write("{"); Indent();
+                Write($"dictionary = {adapter}<{keyType}, {valueType}>(({className})descriptor.Value);");
+                Write($"genericArguments = new Type[] {{ typeof({keyType}), typeof({valueType}) }};");
+                Write("return true;");
+                UnIndent(); Write("}");
+            }
             foreach (var (className, keyType, valueType) in readOnlyDictionaries)
             {
                 Write($"if (descriptor.Value is {className})");
