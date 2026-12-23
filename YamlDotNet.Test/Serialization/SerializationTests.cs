@@ -1785,6 +1785,48 @@ y:
             Assert.Contains("b", deserialized);
         }
 
+        [Theory]
+        [InlineData(typeof(Guid?))]
+        [InlineData(typeof(TimeSpan?))]
+        [InlineData(typeof(Uri))]
+        [InlineData(typeof(Type))]
+        [InlineData(typeof(DateTime?))]
+#if NET6_0_OR_GREATER
+        [InlineData(typeof(DateOnly?))]
+        [InlineData(typeof(TimeOnly?))]
+#endif
+        public void NullsShouldBeSerializedAsJsonNull(Type type)
+        {
+            var sut = new SerializerBuilder()
+                .JsonCompatible()
+                .Build();
+
+            sut.Serialize((object)null, type).TrimNewLines().Should().Be("null");
+            sut.Serialize(Array.CreateInstance(type, 2)).TrimNewLines().Should().Be("[null, null]");
+        }
+
+        [Fact]
+        public void NullsShouldBeSerializedAsJsonNullByRegisteredDateConverters()
+        {
+            var sut = new SerializerBuilder()
+                .JsonCompatible()
+                .WithTypeConverter(new YamlDotNet.Serialization.Converters.DateTimeConverter(doubleQuotes: true))
+                .WithTypeConverter(new YamlDotNet.Serialization.Converters.DateTimeOffsetConverter())
+                .Build();
+
+            sut.Serialize(new DateTime?[] { null }).TrimNewLines().Should().Be("[null]");
+            sut.Serialize(new DateTimeOffset?[] { null }).TrimNewLines().Should().Be("[null]");
+        }
+
+        [Fact]
+        public void NullsShouldBeSerializedAsEmptyYamlScalars()
+        {
+            var sut = new SerializerBuilder().Build();
+
+            sut.Serialize(new { id = (Guid?)null, duration = (TimeSpan?)null, link = (Uri)null, type = (Type)null })
+                .NormalizeNewLines().Should().Be("id: \nduration: \nlink: \ntype: \n".NormalizeNewLines());
+        }
+
         [Fact]
         public void GuidsShouldBeQuotedWhenSerializedAsJson()
         {

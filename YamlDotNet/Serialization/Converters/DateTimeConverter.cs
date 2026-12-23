@@ -88,7 +88,7 @@ namespace YamlDotNet.Serialization.Converters
         {
             if (value == null)
             {
-                emitter.Emit(new Scalar(AnchorName.Empty, TagName.Empty, "", ScalarStyle.Plain, true, false));
+                serializer(null);
                 return;
             }
             var dt = (DateTime)value;
