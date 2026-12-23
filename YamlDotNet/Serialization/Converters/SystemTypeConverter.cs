@@ -52,7 +52,7 @@ namespace YamlDotNet.Serialization.Converters
         {
             if (value == null)
             {
-                emitter.Emit(new Scalar(AnchorName.Empty, TagName.Empty, "", ScalarStyle.Any, true, false));
+                serializer(null);
                 return;
             }
             var systemType = (Type)value;
