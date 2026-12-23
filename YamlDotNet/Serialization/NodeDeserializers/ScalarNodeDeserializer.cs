@@ -418,23 +418,10 @@ namespace YamlDotNet.Serialization.NodeDeserializers
                         else if (int.TryParse(v, NumberStyles.Integer, formatter.NumberFormat, out var intValue)) { result = intValue; }
                         else if (long.TryParse(v, NumberStyles.Integer, formatter.NumberFormat, out var longValue)) { result = longValue; }
                         else if (ulong.TryParse(v, NumberStyles.Integer, formatter.NumberFormat, out var ulongValue)) { result = ulongValue; }
-#if NETFRAMEWORK
-                        else if (float.TryParse(v, NumberStyles.Float, formatter.NumberFormat, out var floatValue)) { result = floatValue; }
-                        else if (double.TryParse(v, NumberStyles.Float, formatter.NumberFormat, out var doubleValue)) { result = doubleValue; }
-#else
                         else if (double.TryParse(v, NumberStyles.Float, formatter.NumberFormat, out var doubleValue))
                         {
-                            var floatValue = (float)doubleValue;
-                            if (!float.IsNaN(floatValue) && !float.IsInfinity(floatValue))
-                            {
-                                result = floatValue;
-                            }
-                            else
-                            {
-                                result = doubleValue;
-                            }
+                            result = FitsInSingle(doubleValue) ? (object)(float)doubleValue : doubleValue;
                         }
-#endif
                         else
                         {
                             //we couldn't parse it, default to string, It's probably too big
@@ -465,6 +452,24 @@ namespace YamlDotNet.Serialization.NodeDeserializers
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Whether the value can be returned as a <see cref="float"/> without losing digits, that is,
+        /// the shortest ("R") or the longest ("G9") text of the float reads back as the same double.
+        /// </summary>
+        private bool FitsInSingle(double value)
+        {
+            var single = (float)value;
+            if (float.IsInfinity(single))
+            {
+                return false;
+            }
+
+            return ReadsBack("R") || ReadsBack("G9");
+
+            bool ReadsBack(string format) =>
+                double.Parse(single.ToString(format, formatter.NumberFormat), NumberStyles.Float, formatter.NumberFormat) == value;
         }
 
         private static bool TryAndSwallow(Func<object> attempt, out object? value)

@@ -282,6 +282,25 @@ b: &number 1
         }
 
         [Theory]
+        [InlineData("1.2345678901234567", 1.2345678901234567d)]
+        [InlineData("-1.2345678901234567", -1.2345678901234567d)]
+        [InlineData("3.141592653589793", 3.141592653589793d)]
+        [InlineData("16777217.0", 16777217d)]
+        [InlineData("1.234_567_890_123", 1.234567890123d)]
+        [InlineData("3.14", 3.14f)]
+        [InlineData("0.1", 0.1f)]
+        public void UnquotedStringTypeDeserialization_DoesNotLosePrecision(string yamlValue, object expected)
+        {
+            var deserializer = new DeserializerBuilder()
+                .WithAttemptingUnquotedStringTypeDeserialization().Build();
+
+            var result = deserializer.Deserialize<IDictionary<string, object>>($"Value: {yamlValue}");
+
+            Assert.Equal(expected.GetType(), result["Value"].GetType());
+            Assert.Equal(expected, result["Value"]);
+        }
+
+        [Theory]
         [InlineData("123_456", 123456)]
         [InlineData("123__456", 123456)]
         [InlineData("+123_456", 123456)]
