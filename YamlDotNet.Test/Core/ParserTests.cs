@@ -515,5 +515,34 @@ namespace YamlDotNet.Test.Core
                 DocumentEnd(Implicit),
                 StreamEnd);
         }
+
+        [Fact]
+        public void MultipleElementsWithAnchorInlineMapping()
+        {
+            AssertSequenceOfEventsFrom(Yaml.ParserForText("{ a: &x v, b: 1 }"),
+                StreamStart,
+                DocumentStart(Implicit),
+                FlowMappingStart,
+                PlainScalar("a").IsKey,
+                PlainScalar("v", "x"),
+                PlainScalar("b").IsKey,
+                PlainScalar("1"),
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
+
+        [Fact]
+        public void MissingCommaAfterAnchoredValueInInlineMappingThrows()
+        {
+            var parser = Yaml.ParserForText("{ a: &x \"v\" b, c: 1 }");
+
+            Assert.Throws<SemanticErrorException>(() =>
+            {
+                while (parser.MoveNext())
+                {
+                }
+            });
+        }
     }
 }
