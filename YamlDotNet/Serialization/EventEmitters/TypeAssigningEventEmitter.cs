@@ -42,7 +42,7 @@ namespace YamlDotNet.Serialization.EventEmitters
                 + @"|[-+]?[0-9]+" // int base 10
                 + @"|0o[0-7]+" // int base 8
                 + @"|0x[0-9a-fA-F]+" // int base 16
-                + @"|[-+]?(\.[0-9]+|[0-9]+(\.[0-9]*)?)([eE][-+]?[0-9]+)?" // float number
+                + @"|[-+]?(\.[0-9][0-9_]*|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?" // float number, underscores are accepted when inferring types
                 + @"|[-+]?(\.inf|\.Inf|\.INF)"
                 + @"|\.nan|\.NaN|\.NAN"
                 + @"|\s.*"
@@ -64,6 +64,7 @@ namespace YamlDotNet.Serialization.EventEmitters
                 + @"|[-+]?[1-9][0-9_]*(:[0-5]?[0-9])+" // int base 60
                 + @"|[-+]?([0-9][0-9_]*)?\.[0-9_]*([eE][-+][0-9]+)?" // float base 10
                 + @"|[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+\.[0-9_]*" // float base 60
+                + @"|[-+]?(\.[0-9][0-9_]*|[0-9][0-9_]*(\.[0-9_]*)?)([eE][-+]?[0-9]+)?" // float number in YAML 1.2
                 + @"|[-+]?\.(inf|Inf|INF)"
                 + @"|\.(nan|NaN|NAN)"
             + @")$";

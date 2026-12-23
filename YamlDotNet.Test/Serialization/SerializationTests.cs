@@ -2538,6 +2538,21 @@ Cycle: *o0");
         }
 
         [Theory]
+        [InlineData("2024_01", false)]
+        [InlineData("-1_000.5", false)]
+        [InlineData("1e3", true)]
+        [InlineData("089", true)]
+        public void NumericLookingStringsRoundtripWhenQuotingNecessaryStrings(string input, bool quoteYaml1_1Strings)
+        {
+            var serializer = new SerializerBuilder().WithQuotingNecessaryStrings(quoteYaml1_1Strings).Build();
+            var deserializer = new DeserializerBuilder().WithAttemptingUnquotedStringTypeDeserialization().Build();
+
+            var yaml = serializer.Serialize(new Dictionary<string, object> { { "k", input } });
+
+            Assert.Equal(input, deserializer.Deserialize<Dictionary<string, object>>(yaml)["k"]);
+        }
+
+        [Theory]
         [InlineData("~")]
         [InlineData("null")]
         [InlineData("Null")]
