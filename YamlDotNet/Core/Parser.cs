@@ -608,8 +608,9 @@ namespace YamlDotNet.Core
                     }
 
                     // Read next token to ensure the error case spec test 'T833':
+                    // The check above has already read it when the scalar has an anchor.
 
-                    if (state == ParserState.FlowMappingKey && !(scanner.Current is FlowMappingEnd) && scanner.MoveNextWithoutConsuming())
+                    if (state == ParserState.FlowMappingKey && (currentToken is not (null or Comment) || scanner.MoveNextWithoutConsuming()))
                     {
                         currentToken = scanner.Current;
                         if (currentToken != null && !(currentToken is FlowEntry) && !(currentToken is FlowMappingEnd))
