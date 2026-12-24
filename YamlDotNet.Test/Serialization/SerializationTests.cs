@@ -1673,6 +1673,22 @@ y:
             Assert.Equal("NullValue", actual.TrimNewLines());
         }
 
+        [Fact]
+        public void EnumSerializationUsesEnumMemberAttributeForFlags()
+        {
+            var serializer = new SerializerBuilder().Build();
+            var actual = serializer.Serialize(EnumMemberedFlagsEnum.Aaa | EnumMemberedFlagsEnum.Bbb);
+            Assert.Equal("A, B", actual.TrimNewLines());
+        }
+
+        [Fact]
+        public void EnumDeserializationUsesEnumMemberAttributeForFlags()
+        {
+            var deserializer = new DeserializerBuilder().Build();
+            var actual = deserializer.Deserialize<EnumMemberedFlagsEnum>("A, B");
+            Assert.Equal(EnumMemberedFlagsEnum.Aaa | EnumMemberedFlagsEnum.Bbb, actual);
+        }
+
         public enum EnumMemberedEnum
         {
             [System.Runtime.Serialization.EnumMember(Value = "goodbye")]
@@ -1683,6 +1699,16 @@ y:
 
             [System.Runtime.Serialization.EnumMember()]
             NullValue = 3
+        }
+
+        [Flags]
+        public enum EnumMemberedFlagsEnum
+        {
+            [System.Runtime.Serialization.EnumMember(Value = "A")]
+            Aaa = 1,
+
+            [System.Runtime.Serialization.EnumMember(Value = "B")]
+            Bbb = 2
         }
 #endif
 
