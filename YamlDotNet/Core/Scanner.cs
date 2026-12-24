@@ -2144,8 +2144,6 @@ namespace YamlDotNet.Core
                     break;
                 }
 
-                var isAliasValue = analyzer.Check('*') && !(key.IsPossible && key.IsRequired);
-
                 // Consume non-blank characters.
                 var consumedNonBlank = false;
                 while (!analyzer.IsWhiteBreakOrZero())
@@ -2153,7 +2151,6 @@ namespace YamlDotNet.Core
                     // Check for indicators that may end a plain scalar.
 
                     if (analyzer.Check(':') &&
-                        !isAliasValue &&
                         (analyzer.IsWhiteBreakOrZero(1) ||
                          (flowLevel > 0 && analyzer.Check(',', 1))) ||
                         (flowLevel > 0 && analyzer.Check(",[]{}")))

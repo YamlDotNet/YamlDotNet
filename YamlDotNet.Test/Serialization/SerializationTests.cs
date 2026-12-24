@@ -2178,6 +2178,17 @@ c:  *anchor1");
         }
 
         [Fact]
+        public void KeyWithAWordStartingWithAsteriskRoundTrips()
+        {
+            var original = new Dictionary<string, string> { { "Email *", "required" }, { "a *b", "c" } };
+
+            var yaml = new SerializerBuilder().Build().Serialize(original);
+            var deserialized = new DeserializerBuilder().Build().Deserialize<Dictionary<string, string>>(yaml);
+
+            deserialized.Should().Equal(original);
+        }
+
+        [Fact]
         public void AliasBeforeAnchorCannotBeDeserialized()
         {
             var sut = new Deserializer();

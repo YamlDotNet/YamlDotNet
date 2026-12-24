@@ -614,6 +614,43 @@ namespace YamlDotNet.Test.Core
         }
 
         [Fact]
+        public void Plain_key_with_a_word_starting_with_asterisk_ends_at_colon()
+        {
+            AssertSequenceOfTokensFrom(Yaml.ScannerForText("Email *: required\nnested:\n  a *b: c"),
+                 StreamStart,
+                 BlockMappingStart,
+                 Key,
+                 PlainScalar("Email *"),
+                 Value,
+                 PlainScalar("required"),
+                 Key,
+                 PlainScalar("nested"),
+                 Value,
+                 BlockMappingStart,
+                 Key,
+                 PlainScalar("a *b"),
+                 Value,
+                 PlainScalar("c"),
+                 BlockEnd,
+                 BlockEnd,
+                 StreamEnd);
+        }
+
+        [Fact]
+        public void Flow_plain_key_with_a_word_starting_with_asterisk_ends_at_colon()
+        {
+            AssertSequenceOfTokensFrom(Yaml.ScannerForText("{a *: b}"),
+                 StreamStart,
+                 FlowMappingStart,
+                 Key,
+                 PlainScalar("a *"),
+                 Value,
+                 PlainScalar("b"),
+                 FlowMappingEnd,
+                 StreamEnd);
+        }
+
+        [Fact]
         public void Utf16StringsAsUtf8SurrogatesWorkCorrectly()
         {
             AssertSequenceOfTokensFrom(Yaml.ScannerForText("Test: \"\\uD83D\\uDC4D\""),
