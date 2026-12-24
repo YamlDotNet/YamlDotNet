@@ -99,7 +99,8 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                     if (member.IsStatic ||
                         (member.DeclaredAccessibility != Accessibility.Public &&
                          member.DeclaredAccessibility != Accessibility.Internal) ||
-                        member.GetAttributes().Any(x => x.AttributeClass!.ToDisplayString() == "YamlDotNet.Serialization.YamlIgnoreAttribute"))
+                        member.GetAttributes().Any(x => x.AttributeClass!.ToDisplayString() == "YamlDotNet.Serialization.YamlIgnoreAttribute") ||
+                        IsRefLike(member))
                     {
                         continue;
                     }
@@ -149,6 +150,12 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 }
                 classSymbol = classSymbol.BaseType;
             }
+        }
+
+        private static bool IsRefLike(ISymbol member)
+        {
+            return (member is IPropertySymbol property && property.Type.IsRefLikeType)
+                || (member is IFieldSymbol field && field.Type.IsRefLikeType);
         }
 
         private string SanitizeName(string name) => new string(name.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray());
