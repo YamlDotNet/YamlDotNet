@@ -267,6 +267,48 @@ namespace YamlDotNet.Test.Core
             value.Value.Should().Be(input);
         }
 
+        [Theory]
+        [InlineData(ScalarStyle.Folded, " indented words are not folded by the reader")]
+        [InlineData(ScalarStyle.Folded, "first\n  indented words are not folded by the reader\nlast")]
+        [InlineData(ScalarStyle.Folded, "\tindented words are not folded by the reader")]
+        [InlineData(ScalarStyle.Folded, "averyveryverylongword \tbefore a tab")]
+        [InlineData(ScalarStyle.Folded, "averyveryverylongword \nbefore a line break")]
+        [InlineData(ScalarStyle.Plain, "averyveryverylongword \tbefore a tab")]
+        [InlineData(ScalarStyle.Plain, "averyveryverylongword\t after a tab")]
+        [InlineData(ScalarStyle.SingleQuoted, "averyveryverylongword \tbefore a tab")]
+        [InlineData(ScalarStyle.SingleQuoted, "averyveryverylongword\t after a tab")]
+        [InlineData(ScalarStyle.DoubleQuoted, "averyveryverylongword \tbefore a tab")]
+        [InlineData(ScalarStyle.DoubleQuoted, "averyveryverylongword\t after a tab")]
+        [InlineData(ScalarStyle.DoubleQuoted, "averyveryverylongword\t  after a tab")]
+        public void WrappingLongLinesPreservesWhiteSpace(ScalarStyle style, string input)
+        {
+            var events = StreamOf(DocumentWith(
+                new Scalar(AnchorName.Empty, TagName.Empty, input, style, true, true)));
+
+            var yaml = Emit(events, writer => new Emitter(writer, new EmitterSettings().WithBestWidth(15)));
+
+            var stream = new YamlStream();
+            stream.Load(new StringReader(yaml));
+            var scalar = (YamlScalarNode)stream.Documents[0].RootNode;
+
+            scalar.Value.Should().Be(input);
+        }
+
+        [Theory]
+        [InlineData(ScalarStyle.Folded)]
+        [InlineData(ScalarStyle.Plain)]
+        [InlineData(ScalarStyle.SingleQuoted)]
+        [InlineData(ScalarStyle.DoubleQuoted)]
+        public void LongLinesAreWrappedAtSingleSpaces(ScalarStyle style)
+        {
+            var events = SequenceWith(
+                new Scalar(AnchorName.Empty, TagName.Empty, "some words that still wrap", style, true, true));
+
+            var yaml = Emit(StreamedDocumentWith(events), writer => new Emitter(writer, new EmitterSettings().WithBestWidth(15)));
+
+            yaml.Should().MatchRegex(@"some words that\s*\n\s+still wrap");
+        }
+
         [Fact]
         public void CommentsAreEmittedCorrectly()
         {
