@@ -19,8 +19,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+using System;
+using System.IO;
+using FluentAssertions;
 using Xunit;
 using YamlDotNet.Core;
+using YamlDotNet.RepresentationModel;
 
 namespace YamlDotNet.Test.Core
 {
@@ -500,6 +504,38 @@ namespace YamlDotNet.Test.Core
                 LiteralScalar(expected),
                 DocumentEnd(Implicit),
                 StreamEnd);
+        }
+
+        // yaml-test-suite: DK95 (04, 05). A line holding only tabs and spaces, or a comment
+        // after them, is an empty line, so a tab on it is not indentation.
+        [Theory]
+        [InlineData("a: 1\n\t\nb: 2\n", "a: 1\n\nb: 2\n")]
+        [InlineData("a: 1\n\t\n", "a: 1\n\n")]
+        [InlineData("a: 1\n\t# comment\nb: 2\n", "a: 1\n# comment\nb: 2\n")]
+        [InlineData("a: \"1\"\n\t\nb: 2\n", "a: \"1\"\n\nb: 2\n")]
+        [InlineData("a:\n\t\n  b\n", "a:\n\n  b\n")]
+        [InlineData("a:\n  b: 1\n\t \t\n  c: 2\n", "a:\n  b: 1\n\n  c: 2\n")]
+        [InlineData("a: |\n  x\n\t\nb: 2\n", "a: |\n  x\n\nb: 2\n")]
+        [InlineData("- a\n\t\n- b\n", "- a\n\n- b\n")]
+        [InlineData("? a\n\t\n: b\n", "? a\n\n: b\n")]
+        public void TabsOnAnEmptyLineAreNotIndentation(string yaml, string withoutTabs)
+        {
+            EventsOf(yaml).Should().Be(EventsOf(withoutTabs));
+        }
+
+        [Fact]
+        public void TabsBeforeContentAreStillRejectedAsIndentation()
+        {
+            Action action = () => EventsOf("a: 1\n\tb: 2\n");
+
+            action.Should().Throw<SyntaxErrorException>();
+        }
+
+        private static string EventsOf(string yaml)
+        {
+            using var writer = new StringWriter();
+            new LibYamlEventStream(new Parser(new StringReader(yaml))).WriteTo(writer);
+            return writer.ToString();
         }
 
         [Fact]

@@ -35,6 +35,7 @@ namespace YamlDotNet.Core
     public class Scanner : IScanner
     {
         private const int MaxVersionNumberLength = 9;
+        private const int MaxBlankLineLookAhead = 1023;
 
         private static readonly SortedDictionary<char, char> SimpleEscapeCodes = new SortedDictionary<char, char>
         {
@@ -563,7 +564,23 @@ namespace YamlDotNet.Core
 
         private bool CheckWhiteSpace()
         {
-            return analyzer.Check(' ') || ((flowLevel > 0 || !simpleKeyAllowed) && analyzer.Check('\t'));
+            return analyzer.Check(' ') || (analyzer.Check('\t') && (flowLevel > 0 || !simpleKeyAllowed || IsBlankToEndOfLine()));
+        }
+
+        /// <summary>
+        /// Checks whether the rest of the current line holds only spaces and tabs, optionally
+        /// followed by a comment. Such a line is an empty line, so a tab on it is not indentation
+        /// (yaml-test-suite: DK95).
+        /// </summary>
+        private bool IsBlankToEndOfLine()
+        {
+            var offset = 0;
+            while (offset < MaxBlankLineLookAhead && analyzer.IsWhite(offset))
+            {
+                ++offset;
+            }
+
+            return offset < MaxBlankLineLookAhead && (analyzer.IsBreakOrZero(offset) || analyzer.Check('#', offset));
         }
 
         private void Skip()
@@ -2235,7 +2252,7 @@ namespace YamlDotNet.Core
                     {
                         // Check for tab character that abuse indentation.
 
-                        if (hasLeadingBlanks && cursor.LineOffset < currentIndent && analyzer.IsTab())
+                        if (hasLeadingBlanks && cursor.LineOffset < currentIndent && analyzer.IsTab() && !IsBlankToEndOfLine())
                         {
                             throw new SyntaxErrorException(start, cursor.Mark(), "While scanning a plain scalar, found a tab character that violate indentation.");
                         }
