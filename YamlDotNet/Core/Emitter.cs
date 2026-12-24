@@ -333,6 +333,7 @@ namespace YamlDotNet.Core
             var lineBreaks = false;
 
             var specialCharacters = !ValueIsRepresentableInOutputEncoding(value);
+            var nonPrintableCharacters = false;
             var singleQuotes = false;
             var linesOfSpaces = false;
 
@@ -389,9 +390,16 @@ namespace YamlDotNet.Core
                     singleQuotes |= buffer.Check('\'');
                 }
 
-                if (!specialCharacters && !buffer.IsPrintable())
+                if (!buffer.IsPrintable())
                 {
                     specialCharacters = true;
+
+                    // Block scalars cannot escape characters, so a non-printable character
+                    // (other than half of a surrogate pair) can only be written double-quoted.
+                    if (!char.IsSurrogate(buffer.Peek(0)))
+                    {
+                        nonPrintableCharacters = true;
+                    }
                 }
 
                 if (buffer.IsBreak())
@@ -491,7 +499,7 @@ namespace YamlDotNet.Core
                 scalarData.IsBlockPlainAllowed = false;
                 scalarData.IsSingleQuotedAllowed = false;
             }
-            if (linesOfSpaces)
+            if (linesOfSpaces || nonPrintableCharacters)
             {
                 scalarData.IsBlockAllowed = false;
             }

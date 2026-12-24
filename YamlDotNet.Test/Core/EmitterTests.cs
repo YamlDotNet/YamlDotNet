@@ -267,6 +267,35 @@ namespace YamlDotNet.Test.Core
             value.Value.Should().Be(input);
         }
 
+        [Theory]
+        [InlineData("\n\0")]
+        [InlineData("hello\u0001\nworld")]
+        [InlineData("hello\nworld\u001b")]
+        public void MultilineScalarWithNonPrintableCharactersIsDoubleQuoted(string input)
+        {
+            var events = SequenceWith(Scalar(input).ImplicitPlain);
+
+            var yaml = EmittedTextFrom(StreamedDocumentWith(events));
+
+            yaml.Should().Contain("\"");
+            var stream = new YamlStream();
+            stream.Load(new StringReader(yaml));
+            var sequence = (YamlSequenceNode)stream.Documents[0].RootNode;
+            var scalar = (YamlScalarNode)sequence.Children[0];
+
+            scalar.Value.Should().Be(input);
+        }
+
+        [Fact]
+        public void MultilineScalarWithSurrogatePairsIsStillFolded()
+        {
+            var events = SequenceWith(Scalar("hello \U0001F600\nworld").ImplicitPlain);
+
+            var yaml = EmittedTextFrom(StreamedDocumentWith(events));
+
+            yaml.Should().Contain(">");
+        }
+
         [Fact]
         public void CommentsAreEmittedCorrectly()
         {
