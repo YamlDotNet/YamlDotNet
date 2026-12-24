@@ -59,13 +59,18 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 Write($"var accessor = new {classObject.SanitizedClassName}_{classObject.GuidSuffix}();");
                 Write("return new YamlDotNet.Serialization.IPropertyDescriptor[]");
                 Write("{"); Indent();
-                foreach (var field in classObject.FieldSymbols)
+                var members = classObject.FieldSymbols
+                    .Where(f => !IsDataMemberIgnored(f.GetAttributes()))
+                    .Select(f => (Symbol: (ISymbol)f, Type: f.Type, IsReadonly: !f.IsReadOnly, Attributes: f.GetAttributes(), f.IsRequired))
+                    .Concat(classObject.PropertySymbols
+                        .Where(pr => !IsDataMemberIgnored(pr.GetAttributes()))
+                        .Select(pr => (Symbol: (ISymbol)pr, Type: pr.Type, IsReadonly: pr.SetMethod == null, Attributes: pr.GetAttributes(), pr.IsRequired)))
+                    .Select((m, index) => (Member: m, Index: index))
+                    .OrderBy(e => GetDataMemberOrder(e.Member.Attributes) ?? 0)
+                    .ThenBy(e => e.Index);
+                foreach (var entry in members)
                 {
-                    WritePropertyDescriptor(field.Name, field.Type, !field.IsReadOnly, field.GetAttributes(), field.IsRequired, ',');
-                }
-                foreach (var property in classObject.PropertySymbols)
-                {
-                    WritePropertyDescriptor(property.Name, property.Type, property.SetMethod == null, property.GetAttributes(), property.IsRequired, ',');
+                    WritePropertyDescriptor(GetDataMemberName(entry.Member.Attributes, entry.Member.Symbol.Name), entry.Member.Symbol.Name, entry.Member.Type, entry.Member.IsReadonly, entry.Member.Attributes, entry.Member.IsRequired, ',');
                 }
                 UnIndent(); Write("};");
                 UnIndent(); Write("}");
@@ -85,25 +90,29 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 Write($"var accessor = new {classObject.SanitizedClassName}_{classObject.GuidSuffix}();");
                 foreach (var field in classObject.FieldSymbols)
                 {
-                    Write($"if (name == \"{field.Name}\") return ");
-                    WritePropertyDescriptor(field.Name, field.Type, field.IsReadOnly, field.GetAttributes(), field.IsRequired, ';');
+                    if (IsDataMemberIgnored(field.GetAttributes())) continue;
+                    Write($"if (name == {Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(GetDataMemberName(field.GetAttributes(), field.Name), true)}) return ");
+                    WritePropertyDescriptor(GetDataMemberName(field.GetAttributes(), field.Name), field.Name, field.Type, field.IsReadOnly, field.GetAttributes(), field.IsRequired, ';');
                 }
                 foreach (var property in classObject.PropertySymbols)
                 {
-                    Write($"if (name == \"{property.Name}\") return ", false);
-                    WritePropertyDescriptor(property.Name, property.Type, property.SetMethod == null, property.GetAttributes(), property.IsRequired, ';');
+                    if (IsDataMemberIgnored(property.GetAttributes())) continue;
+                    Write($"if (name == {Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(GetDataMemberName(property.GetAttributes(), property.Name), true)}) return ", false);
+                    WritePropertyDescriptor(GetDataMemberName(property.GetAttributes(), property.Name), property.Name, property.Type, property.SetMethod == null, property.GetAttributes(), property.IsRequired, ';');
                 }
                 Write("if (caseInsensitivePropertyMatching)");
                 Write("{"); Indent();
                 foreach (var field in classObject.FieldSymbols)
                 {
-                    Write($"if (name.Equals(\"{field.Name}\", System.StringComparison.OrdinalIgnoreCase)) return ");
-                    WritePropertyDescriptor(field.Name, field.Type, field.IsReadOnly, field.GetAttributes(), field.IsRequired, ';');
+                    if (IsDataMemberIgnored(field.GetAttributes())) continue;
+                    Write($"if (name.Equals({Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(GetDataMemberName(field.GetAttributes(), field.Name), true)}, System.StringComparison.OrdinalIgnoreCase)) return ");
+                    WritePropertyDescriptor(GetDataMemberName(field.GetAttributes(), field.Name), field.Name, field.Type, field.IsReadOnly, field.GetAttributes(), field.IsRequired, ';');
                 }
                 foreach (var property in classObject.PropertySymbols)
                 {
-                    Write($"if (name.Equals(\"{property.Name}\", System.StringComparison.OrdinalIgnoreCase)) return ");
-                    WritePropertyDescriptor(property.Name, property.Type, property.SetMethod == null, property.GetAttributes(), property.IsRequired, ';');
+                    if (IsDataMemberIgnored(property.GetAttributes())) continue;
+                    Write($"if (name.Equals({Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(GetDataMemberName(property.GetAttributes(), property.Name), true)}, System.StringComparison.OrdinalIgnoreCase)) return ");
+                    WritePropertyDescriptor(GetDataMemberName(property.GetAttributes(), property.Name), property.Name, property.Type, property.SetMethod == null, property.GetAttributes(), property.IsRequired, ';');
                 }
 
                 UnIndent(); Write("}");
@@ -197,11 +206,12 @@ namespace YamlDotNet.Analyzers.StaticGenerator
             UnIndent(); Write("}");
         }
 
-        private void WritePropertyDescriptor(string name, ITypeSymbol type, bool isReadonly, ImmutableArray<AttributeData> attributes, bool isRequired, char finalChar)
+        private void WritePropertyDescriptor(string name, string memberName, ITypeSymbol type, bool isReadonly, ImmutableArray<AttributeData> attributes, bool isRequired, char finalChar)
         {
             var allowNulls = type.NullableAnnotation.HasFlag(NullableAnnotation.Annotated) && context.Compilation.Options.NullableContextOptions.AnnotationsEnabled();
             AttributeData? yamlConverterAttribute = null;
-            Write($"new StaticPropertyDescriptor(_typeResolver, accessor, \"{name}\", {(!isReadonly).ToString().ToLower()}, typeof({type.GetFullName().Replace("?", string.Empty)}), new Attribute[] {{");
+            var dataMemberOrder = GetDataMemberOrder(attributes);
+            Write($"new StaticPropertyDescriptor(_typeResolver, accessor, {Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(name, true)}, {Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(memberName, true)}, {(!isReadonly).ToString().ToLower()}, typeof({type.GetFullName().Replace("?", string.Empty)}), new Attribute[] {{");
             foreach (var attribute in attributes)
             {
                 switch (attribute.AttributeClass?.ToDisplayString())
@@ -258,7 +268,55 @@ namespace YamlDotNet.Analyzers.StaticGenerator
                 var converterType = (Type)argument.Value!;
                 Write($"typeof({converterType.FullName})", false);
             }
-            Write($"){finalChar}"); //TODO: replace null with the class for the typeconverter.
+            Write($"){(dataMemberOrder.HasValue ? " { Order = " + dataMemberOrder.Value + " }" : string.Empty)}{finalChar}");
+        }
+
+        private static bool IsDataMemberIgnored(ImmutableArray<AttributeData> attributes)
+        {
+            foreach (var attribute in attributes)
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.Serialization.IgnoreDataMemberAttribute")
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static string GetDataMemberName(ImmutableArray<AttributeData> attributes, string fallback)
+        {
+            foreach (var attribute in attributes)
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.Serialization.DataMemberAttribute")
+                {
+                    foreach (var named in attribute.NamedArguments)
+                    {
+                        if (named.Key == "Name" && named.Value.Value is string value && !string.IsNullOrEmpty(value))
+                        {
+                            return value;
+                        }
+                    }
+                }
+            }
+            return fallback;
+        }
+
+        private static int? GetDataMemberOrder(ImmutableArray<AttributeData> attributes)
+        {
+            foreach (var attribute in attributes)
+            {
+                if (attribute.AttributeClass?.ToDisplayString() == "System.Runtime.Serialization.DataMemberAttribute")
+                {
+                    foreach (var named in attribute.NamedArguments)
+                    {
+                        if (named.Key == "Order" && named.Value.Value is int order && order != -1)
+                        {
+                            return order;
+                        }
+                    }
+                }
+            }
+            return null;
         }
     }
 }

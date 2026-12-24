@@ -103,6 +103,34 @@ StructProperty:
     Y: 8
 ");
 
+// DataMember attribute support in the static type inspector
+{
+    var dmContext = new YamlDotNet.Core7AoTCompileTest.StaticContext();
+    var dmSerializer = new StaticSerializerBuilder(dmContext).Build();
+    var dmYaml = dmSerializer.Serialize(new DataMemberSample());
+    Console.WriteLine("The next line should say renamed: a");
+    Console.Write(dmYaml);
+    if (!dmYaml.Contains("renamed: a") || dmYaml.Contains("Hidden") || dmYaml.Contains("Original"))
+    {
+        throw new Exception("DataMember Name/IgnoreDataMember not honored by the static type inspector");
+    }
+    var dmOrderedYaml = dmSerializer.Serialize(new DataMemberOrdered());
+    Console.WriteLine("First should come before Second:");
+    Console.Write(dmOrderedYaml);
+    if (dmOrderedYaml.IndexOf("First") >= dmOrderedYaml.IndexOf("Second"))
+    {
+        throw new Exception("DataMember Order not honored by the static type inspector");
+    }
+    var dmDeserializer = new StaticDeserializerBuilder(dmContext).Build();
+    var dmResult = dmDeserializer.Deserialize<DataMemberSample>("renamed: x\nPlain: y\n");
+    Console.WriteLine("The next line should say x y");
+    Console.WriteLine($"{dmResult.Original} {dmResult.Plain}");
+    if (dmResult.Original != "x" || dmResult.Plain != "y")
+    {
+        throw new Exception("DataMember Name not honored on deserialization by the static type inspector");
+    }
+}
+
 var input = new StringReader(yaml);
 
 var aotContext = new YamlDotNet.Core7AoTCompileTest.StaticContext();
@@ -242,6 +270,30 @@ Console.WriteLine("The next line should say hello");
 Console.WriteLine(deserializer.Deserialize<EnumMemberedEnum>("goodbye"));
 Console.WriteLine("The next line should say a: b");
 Console.Write(serializer.Serialize(new ReadOnlyOnlyDictionary(new Dictionary<string, string> { { "a", "b" } })));
+
+[YamlSerializable]
+[System.Runtime.Serialization.DataContract]
+public class DataMemberSample
+{
+    [System.Runtime.Serialization.DataMember(Name = "renamed")]
+    public string Original { get; set; } = "a";
+
+    [System.Runtime.Serialization.IgnoreDataMember]
+    public string Hidden { get; set; } = "secret";
+
+    public string Plain { get; set; } = "p";
+}
+
+[YamlSerializable]
+[System.Runtime.Serialization.DataContract]
+public class DataMemberOrdered
+{
+    [System.Runtime.Serialization.DataMember(Order = 2)]
+    public string Second { get; set; } = "2";
+
+    [System.Runtime.Serialization.DataMember(Order = 1)]
+    public string First { get; set; } = "1";
+}
 
 [YamlSerializable]
 public class MyArray
