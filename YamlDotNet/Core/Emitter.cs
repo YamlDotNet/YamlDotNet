@@ -1005,14 +1005,13 @@ namespace YamlDotNet.Core
                 Write(' ');
             }
 
-            var previousSpace = false;
             var previousBreak = false;
             for (var index = 0; index < value.Length; ++index)
             {
                 var character = value[index];
                 if (IsSpace(character))
                 {
-                    if (allowBreaks && !previousSpace && column > bestWidth && index + 1 < value.Length && value[index + 1] != ' ')
+                    if (allowBreaks && column > bestWidth && CanFoldAt(value, index))
                     {
                         WriteIndent();
                     }
@@ -1020,7 +1019,6 @@ namespace YamlDotNet.Core
                     {
                         Write(character);
                     }
-                    previousSpace = true;
                 }
                 else if (IsBreak(character, out var breakCharacter))
                 {
@@ -1040,7 +1038,6 @@ namespace YamlDotNet.Core
                     }
                     Write(character);
                     isIndentation = false;
-                    previousSpace = false;
                     previousBreak = false;
                 }
             }
@@ -1049,11 +1046,25 @@ namespace YamlDotNet.Core
             isIndentation = false;
         }
 
+        /// <summary>
+        /// Determines whether the space at the specified index of a flow scalar can be replaced by a line break.
+        /// The reader discards all the white space that surrounds a line break, and joins the lines with one space.
+        /// Therefore, only a single space between two other characters can be replaced without changing the value.
+        /// </summary>
+        private static bool CanFoldAt(string value, int index)
+        {
+            return index > 0
+                && index + 1 < value.Length
+                && !IsBlank(value[index - 1])
+                && !IsBreak(value[index - 1], out _)
+                && !IsBlank(value[index + 1])
+                && !IsBreak(value[index + 1], out _);
+        }
+
         private void WriteSingleQuotedScalar(string value, bool allowBreaks)
         {
             WriteIndicator("'", true, false, false);
 
-            var previousSpace = false;
             var previousBreak = false;
 
             for (var index = 0; index < value.Length; ++index)
@@ -1061,8 +1072,7 @@ namespace YamlDotNet.Core
                 var character = value[index];
                 if (character == ' ')
                 {
-                    if (allowBreaks && !previousSpace && column > bestWidth && index != 0 && index + 1 < value.Length &&
-                        value[index + 1] != ' ')
+                    if (allowBreaks && column > bestWidth && CanFoldAt(value, index))
                     {
                         WriteIndent();
                     }
@@ -1070,7 +1080,6 @@ namespace YamlDotNet.Core
                     {
                         Write(character);
                     }
-                    previousSpace = true;
                 }
                 else if (IsBreak(character, out var breakCharacter))
                 {
@@ -1094,7 +1103,6 @@ namespace YamlDotNet.Core
                     }
                     Write(character);
                     isIndentation = false;
-                    previousSpace = false;
                     previousBreak = false;
                 }
             }
@@ -1222,7 +1230,8 @@ namespace YamlDotNet.Core
                 }
                 else if (character == ' ')
                 {
-                    if (allowBreaks && !previousSpace && column > bestWidth && index > 0 && index + 1 < value.Length)
+                    if (allowBreaks && !previousSpace && column > bestWidth && index > 0 && index + 1 < value.Length
+                        && value[index - 1] != '\t' && value[index + 1] != '\t')
                     {
                         WriteIndent();
                         if (value[index + 1] == ' ')
@@ -1333,7 +1342,9 @@ namespace YamlDotNet.Core
                         WriteIndent();
                         leadingSpaces = IsBlank(character);
                     }
-                    if (!previousBreak && character == ' ' && i + 1 < value.Length && value[i + 1] != ' ' && column > bestWidth)
+                    // Lines that start with white space are never folded by the reader, so they can't be wrapped.
+                    if (!previousBreak && !leadingSpaces && character == ' ' && column > bestWidth
+                        && i + 1 < value.Length && !IsBlank(value[i + 1]) && !IsBreak(value[i + 1], out _))
                     {
                         WriteIndent();
                     }
