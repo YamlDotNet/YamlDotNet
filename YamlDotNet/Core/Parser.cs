@@ -597,8 +597,10 @@ namespace YamlDotNet.Core
                     // Read next token to ensure the error case spec test 'CXX2':
                     // "Mapping with anchor on document start line".
 
+                    var lookedAhead = false;
                     if (!anchorName.IsEmpty && scanner.MoveNextWithoutConsuming())
                     {
+                        lookedAhead = true;
                         currentToken = scanner.Current;
                         if (currentToken is Error)
                         {
@@ -608,8 +610,9 @@ namespace YamlDotNet.Core
                     }
 
                     // Read next token to ensure the error case spec test 'T833':
+                    // If the anchored-scalar check already looked ahead, reuse that token.
 
-                    if (state == ParserState.FlowMappingKey && !(scanner.Current is FlowMappingEnd) && scanner.MoveNextWithoutConsuming())
+                    if (state == ParserState.FlowMappingKey && !(scanner.Current is FlowMappingEnd) && (lookedAhead || scanner.MoveNextWithoutConsuming()))
                     {
                         currentToken = scanner.Current;
                         if (currentToken != null && !(currentToken is FlowEntry) && !(currentToken is FlowMappingEnd))
