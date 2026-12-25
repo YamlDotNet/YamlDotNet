@@ -39,6 +39,19 @@ namespace YamlDotNet.RepresentationModel
         public int MaxDepth { get; set; } = DocumentLoadingState.MaxReadDepthDefault;
 
         /// <summary>
+        /// Gets or sets whether mappings that contain the same key more than once can be loaded.
+        /// The default is <see langword="false" />, in which case loading such a mapping throws a <see cref="YamlException" />.
+        /// </summary>
+        /// <remarks>
+        /// The YAML specification requires mapping keys to be unique, but some producers do not respect that.
+        /// When this is enabled, every pair is kept, in order: they are all saved, visited, and returned when
+        /// enumerating the <see cref="YamlMappingNode" /> itself. <see cref="YamlMappingNode.Children" /> is a dictionary,
+        /// so it has a single entry for a repeated key, which holds the <b>last</b> value of that key. This is
+        /// also what the deserializer does by default. To use another value, enumerate the <see cref="YamlMappingNode" />.
+        /// </remarks>
+        public bool AllowDuplicateKeys { get; set; }
+
+        /// <summary>
         /// Gets the documents inside the stream.
         /// </summary>
         /// <value>The documents.</value>
@@ -103,7 +116,7 @@ namespace YamlDotNet.RepresentationModel
             parser.Consume<StreamStart>();
             while (!parser.TryConsume<StreamEnd>(out var _))
             {
-                var document = new YamlDocument(parser, MaxDepth);
+                var document = new YamlDocument(parser, MaxDepth, AllowDuplicateKeys);
                 documents.Add(document);
             }
         }

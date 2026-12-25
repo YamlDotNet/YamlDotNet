@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.Core.ObjectPool;
@@ -36,17 +37,38 @@ namespace YamlDotNet.RepresentationModel
     /// </summary>
     public sealed class YamlMappingNode : YamlNode, IEnumerable<KeyValuePair<YamlNode, YamlNode>>, IYamlConvertible
     {
-        private readonly Helpers.OrderedDictionary<YamlNode, YamlNode> children = [];
+        /// <summary>
+        /// A <see cref="Helpers.OrderedDictionary{TKey, TValue}" />, unless keys are repeated,
+        /// in which case it is a <see cref="DuplicateKeyChildren" />.
+        /// </summary>
+        private IOrderedDictionary<YamlNode, YamlNode> children = new Helpers.OrderedDictionary<YamlNode, YamlNode>();
 
         /// <summary>
         /// Gets the children of the current node.
         /// </summary>
         /// <value>The children.</value>
+        /// <remarks>
+        /// If the node was loaded with <see cref="YamlStream.AllowDuplicateKeys" />, a repeated key has a single
+        /// entry here, at the position of its first occurrence and with its last value. Enumerate the node itself
+        /// to get every pair. Changes made here also apply to those pairs: setting the value of a repeated key
+        /// replaces its last pair, and removing the key removes all its pairs.
+        /// </remarks>
         public IOrderedDictionary<YamlNode, YamlNode> Children
         {
             get
             {
                 return children;
+            }
+        }
+
+        /// <summary>
+        /// Gets every pair of the mapping, in order, including those that have a repeated key.
+        /// </summary>
+        private IEnumerable<KeyValuePair<YamlNode, YamlNode>> Pairs
+        {
+            get
+            {
+                return children is DuplicateKeyChildren duplicateKeyChildren ? duplicateKeyChildren.Pairs : children;
             }
         }
 
@@ -76,23 +98,70 @@ namespace YamlDotNet.RepresentationModel
             Style = mapping.Style;
 
             var hasUnresolvedAliases = false;
+            List<KeyValuePair<YamlNode, YamlNode>>? pairsWithDuplicates = null;
             while (!parser.TryConsume<MappingEnd>(out var _))
             {
                 var key = ParseNode(parser, state);
                 var value = ParseNode(parser, state);
 
-                if (!children.TryAdd(key, value))
-                {
-                    throw new YamlException(key.Start, key.End, $"Duplicate key {key}");
-                }
+                AddLoadedPair(key, value, state, ref pairsWithDuplicates);
 
                 hasUnresolvedAliases |= key is YamlAliasNode || value is YamlAliasNode;
+
+                // Resolving an alias inside of a key changes its hash code, and can make it equal to another key,
+                // so the children have to be collected again afterwards for repeated keys to be recognized.
+                hasUnresolvedAliases |= state.AllowDuplicateKeys && !(key is YamlScalarNode);
+            }
+
+            if (pairsWithDuplicates != null)
+            {
+                children = new DuplicateKeyChildren(pairsWithDuplicates);
             }
 
             if (hasUnresolvedAliases)
             {
                 state.AddNodeWithUnresolvedAliases(this);
             }
+        }
+
+        /// <summary>
+        /// Adds a pair to <see cref="children" />. From the first repeated key on, if those are allowed,
+        /// the pairs are collected in <paramref name="pairsWithDuplicates" /> instead.
+        /// </summary>
+        private void AddLoadedPair(YamlNode key, YamlNode value, DocumentLoadingState state, ref List<KeyValuePair<YamlNode, YamlNode>>? pairsWithDuplicates)
+        {
+            if (pairsWithDuplicates == null)
+            {
+                if (TryAddChild(key, value))
+                {
+                    return;
+                }
+
+                if (!state.AllowDuplicateKeys)
+                {
+                    throw new YamlException(key.Start, key.End, $"Duplicate key {key}");
+                }
+
+                pairsWithDuplicates = new List<KeyValuePair<YamlNode, YamlNode>>(Pairs);
+            }
+
+            pairsWithDuplicates.Add(new KeyValuePair<YamlNode, YamlNode>(key, value));
+        }
+
+        private bool TryAddChild(YamlNode key, YamlNode value)
+        {
+            if (children is Helpers.OrderedDictionary<YamlNode, YamlNode> uniqueChildren)
+            {
+                return uniqueChildren.TryAdd(key, value);
+            }
+
+            if (children.ContainsKey(key))
+            {
+                return false;
+            }
+
+            children.Add(key, value);
+            return true;
         }
 
         /// <summary>
@@ -195,39 +264,36 @@ namespace YamlDotNet.RepresentationModel
         /// <param name="state">The state of the document.</param>
         internal override void ResolveAliases(DocumentLoadingState state)
         {
-            Dictionary<YamlNode, YamlNode>? keysToUpdate = null;
-            Dictionary<YamlNode, YamlNode>? valuesToUpdate = null;
-            foreach (var entry in children)
+            // Aliases are resolved by position, because looking up a key would not be reliable:
+            // it can be repeated, and its hash code changes when the aliases that it contains are resolved.
+            var resolvedPairs = new List<KeyValuePair<YamlNode, YamlNode>>();
+            foreach (var entry in Pairs)
             {
-                if (entry.Key is YamlAliasNode)
-                {
-                    keysToUpdate ??= [];
-                    // TODO: The representation model should be redesigned, because here the anchor could be null but that would be invalid YAML
-                    keysToUpdate.Add(entry.Key, state.GetNode(entry.Key.Anchor!, entry.Key.Start, entry.Key.End));
-                }
-                if (entry.Value is YamlAliasNode)
-                {
-                    valuesToUpdate ??= [];
-                    // TODO: The representation model should be redesigned, because here the anchor could be null but that would be invalid YAML
-                    valuesToUpdate.Add(entry.Key, state.GetNode(entry.Value.Anchor!, entry.Value.Start, entry.Value.End));
-                }
+                resolvedPairs.Add(new KeyValuePair<YamlNode, YamlNode>(
+                    ResolveAlias(entry.Key, state),
+                    ResolveAlias(entry.Value, state)
+                ));
             }
-            if (valuesToUpdate != null)
+
+            children = new Helpers.OrderedDictionary<YamlNode, YamlNode>();
+            List<KeyValuePair<YamlNode, YamlNode>>? pairsWithDuplicates = null;
+            foreach (var entry in resolvedPairs)
             {
-                foreach (var entry in valuesToUpdate)
-                {
-                    children[entry.Key] = entry.Value;
-                }
+                AddLoadedPair(entry.Key, entry.Value, state, ref pairsWithDuplicates);
             }
-            if (keysToUpdate != null)
+
+            if (pairsWithDuplicates != null)
             {
-                foreach (var entry in keysToUpdate)
-                {
-                    var value = children[entry.Key];
-                    children.Remove(entry.Key);
-                    children.Add(entry.Value, value);
-                }
+                children = new DuplicateKeyChildren(pairsWithDuplicates);
             }
+        }
+
+        private static YamlNode ResolveAlias(YamlNode node, DocumentLoadingState state)
+        {
+            // TODO: The representation model should be redesigned, because here the anchor could be null but that would be invalid YAML
+            return node is YamlAliasNode
+                ? state.GetNode(node.Anchor!, node.Start, node.End)
+                : node;
         }
 
         /// <summary>
@@ -238,7 +304,7 @@ namespace YamlDotNet.RepresentationModel
         internal override void Emit(IEmitter emitter, EmitterState state)
         {
             emitter.Emit(new MappingStart(Anchor, Tag, true, Style));
-            foreach (var entry in children)
+            foreach (var entry in Pairs)
             {
                 entry.Key.Save(emitter, state);
                 entry.Value.Save(emitter, state);
@@ -289,6 +355,11 @@ namespace YamlDotNet.RepresentationModel
 
             try
             {
+                if (children is DuplicateKeyChildren || otherMapping.children is DuplicateKeyChildren)
+                {
+                    return PairsEqual(otherMapping, path);
+                }
+
                 foreach (var entry in children)
                 {
                     if (!otherMapping.children.TryGetValue(entry.Key, out var otherNode) || !entry.Value.Equals(otherNode, path))
@@ -303,6 +374,43 @@ namespace YamlDotNet.RepresentationModel
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Compares every pair of two mappings that can have repeated keys. As for other mappings,
+        /// the order of the keys is not significant, but the order of the values of a given key is.
+        /// </summary>
+        private bool PairsEqual(YamlMappingNode other, YamlNode.ComparisonPath path)
+        {
+            // Looking up a key starts a new comparison path, so a mapping that is part of
+            // one of its own keys would otherwise be compared with itself endlessly.
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
+            var otherValuesByKey = new Dictionary<YamlNode, Queue<YamlNode>>();
+            foreach (var entry in other.Pairs)
+            {
+                if (!otherValuesByKey.TryGetValue(entry.Key, out var values))
+                {
+                    values = new Queue<YamlNode>();
+                    otherValuesByKey.Add(entry.Key, values);
+                }
+                values.Enqueue(entry.Value);
+            }
+
+            foreach (var entry in Pairs)
+            {
+                if (!otherValuesByKey.TryGetValue(entry.Key, out var otherValues)
+                    || otherValues.Count == 0
+                    || !entry.Value.Equals(otherValues.Dequeue(), path))
+                {
+                    return false;
+                }
+            }
+
+            return otherValuesByKey.Values.All(remaining => remaining.Count == 0);
         }
 
         /// <summary>
@@ -344,7 +452,7 @@ namespace YamlDotNet.RepresentationModel
 
             try
             {
-                foreach (var entry in children)
+                foreach (var entry in Pairs)
                 {
                     hashCode = CombineHashCodes(hashCode, entry.Key.GetHashCode(ancestors, depth + 1));
                     hashCode = entry.Value.Anchor.IsEmpty
@@ -369,7 +477,7 @@ namespace YamlDotNet.RepresentationModel
         {
             level.Increment(Start, End);
             yield return this;
-            foreach (var child in children)
+            foreach (var child in Pairs)
             {
                 foreach (var node in child.Key.SafeAllNodes(level))
                 {
@@ -408,7 +516,7 @@ namespace YamlDotNet.RepresentationModel
             var text = textBuilder.Builder;
             text.Append("{ ");
 
-            foreach (var child in children)
+            foreach (var child in Pairs)
             {
                 if (text.Length > 2)
                 {
@@ -426,10 +534,14 @@ namespace YamlDotNet.RepresentationModel
 
         #region IEnumerable<KeyValuePair<YamlNode,YamlNode>> Members
 
-        /// <summary />
+        /// <summary>
+        /// Enumerates every pair of the mapping, in order. This is the same as enumerating <see cref="Children" />,
+        /// unless the node was loaded with <see cref="YamlStream.AllowDuplicateKeys" /> and has repeated keys,
+        /// in which case all their pairs are returned.
+        /// </summary>
         public IEnumerator<KeyValuePair<YamlNode, YamlNode>> GetEnumerator()
         {
-            return children.GetEnumerator();
+            return Pairs.GetEnumerator();
         }
 
         #endregion
