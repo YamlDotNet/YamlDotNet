@@ -515,5 +515,21 @@ namespace YamlDotNet.Test.Core
                 DocumentEnd(Implicit),
                 StreamEnd);
         }
+
+        [Fact]
+        public void AnchoredScalarFollowedByAnotherFlowMappingEntry()
+        {
+            AssertSequenceOfEventsFrom(Yaml.ParserForText("{a: &x v, b: 1}"),
+                StreamStart,
+                DocumentStart(Implicit),
+                FlowMappingStart,
+                PlainScalar("a").IsKey,
+                PlainScalar("v", "x"),
+                PlainScalar("b").IsKey,
+                PlainScalar("1"),
+                MappingEnd,
+                DocumentEnd(Implicit),
+                StreamEnd);
+        }
     }
 }
