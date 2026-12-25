@@ -58,9 +58,9 @@ namespace YamlDotNet.RepresentationModel
         /// <summary>
         /// Initializes a new instance of the <see cref="YamlDocument"/> class.
         /// </summary>
-        internal YamlDocument(IParser parser, int maxDepth)
+        internal YamlDocument(IParser parser, int maxDepth, bool allowDuplicateKeys)
         {
-            var state = new DocumentLoadingState(maxDepth);
+            var state = new DocumentLoadingState(maxDepth, allowDuplicateKeys);
 
             parser.Consume<DocumentStart>();
 

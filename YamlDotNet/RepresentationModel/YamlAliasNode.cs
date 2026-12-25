@@ -73,7 +73,6 @@ namespace YamlDotNet.RepresentationModel
         public override bool Equals(object? obj)
         {
             return obj is YamlAliasNode other
-                && Equals(other)
                 && Equals(Anchor, other.Anchor);
         }
 

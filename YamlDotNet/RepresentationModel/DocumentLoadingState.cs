@@ -37,10 +37,16 @@ namespace YamlDotNet.RepresentationModel
         private int currentDepth;
         private readonly int maxDepth;
 
-        public DocumentLoadingState(int maxDepth)
+        public DocumentLoadingState(int maxDepth, bool allowDuplicateKeys = false)
         {
             this.maxDepth = maxDepth;
+            AllowDuplicateKeys = allowDuplicateKeys;
         }
+
+        /// <summary>
+        /// Gets whether a mapping can contain the same key more than once.
+        /// </summary>
+        public bool AllowDuplicateKeys { get; }
 
         /// <summary>
         /// Adds the specified node to the anchor list.

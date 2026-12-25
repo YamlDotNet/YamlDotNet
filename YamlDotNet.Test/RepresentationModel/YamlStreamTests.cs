@@ -29,6 +29,7 @@ using Xunit;
 using YamlDotNet.Core;
 using YamlDotNet.Core.Events;
 using YamlDotNet.RepresentationModel;
+using YamlDotNet.Serialization;
 
 namespace YamlDotNet.Test.RepresentationModel
 {
@@ -351,6 +352,260 @@ stringWriter.ToString().NormalizeNewLines().TrimNewLines());
             first.Documents[0].RootNode.Equals(different.Documents[0].RootNode).Should().BeFalse();
         }
 
+        [Theory]
+        [InlineData("a: 1\na: 2\n")]
+        [InlineData("root:\n  a: 1\n  a: 2\n")]
+        [InlineData("- a: 1\n  a: 2\n")]
+        [InlineData("x: &k a\n*k : 1\na: 2\n")]
+        [InlineData("*k : 1\na: 2\nx: &k a\n")]
+        public void DuplicateKeysThrowByDefault(string yaml)
+        {
+            var stream = new YamlStream();
+
+            var load = new Action(() => stream.Load(new StringReader(yaml)));
+
+            load.Should().Throw<YamlException>().WithMessage("*Duplicate key a*");
+        }
+
+        [Fact]
+        public void DuplicateKeysThrowWhenDeserializingAMappingNode()
+        {
+            var deserialize = new Action(() => new DeserializerBuilder().Build().Deserialize<YamlMappingNode>("a: 1\na: 2\n"));
+
+            deserialize.Should().Throw<YamlException>().WithMessage("*Duplicate key a*");
+        }
+
+        [Theory]
+        [InlineData("a: 1\na: 2\n")]
+        [InlineData("a: 1\nb: 2\na: 3\nc: 4\nb: 5\na: 6\n")]
+        [InlineData("root:\n  a: 1\n  b: 2\n  a: 3\n")]
+        [InlineData("- a: 1\n  a: 2\n- b: 1\n  b: 2\n")]
+        [InlineData("a:\n  b: 1\n  b: 2\na:\n  b: 3\n  b: 4\n")]
+        // Aliases to anchors that are already defined
+        [InlineData("a: &v 1\na: *v\na: *v\n")]
+        [InlineData("&k a: 1\n*k: 2\nb: 3\n*k: 4\n")]
+        public void DuplicateKeysAreSavedInOrderWhenAllowed(string yaml)
+        {
+            var stream = LoadWithDuplicateKeys(yaml);
+
+            Assert.Equal(yaml + "...\n", SaveWithoutAssigningAnchors(stream));
+        }
+
+        [Theory]
+        // Values
+        [InlineData("a: *v\na: *w\nb: *v\nx: &v 1\ny: &w 2\n", "a=1;a=2;b=1;x=1;y=2", "a=2;b=1;x=1;y=2")]
+        // Keys
+        [InlineData("*k : 1\nb: 2\n*k : 3\nx: &k a\n", "a=1;b=2;a=3;x=a", "a=3;b=2;x=a")]
+        // Keys that are repeated only once the alias is resolved
+        [InlineData("*k : 1\na: 2\nx: &k a\n", "a=1;a=2;x=a", "a=2;x=a")]
+        // Both
+        [InlineData("*k : *v\n*k : *w\nx: &k a\ny: &v 1\nz: &w 2\n", "a=1;a=2;x=a;y=1;z=2", "a=2;x=a;y=1;z=2")]
+        // Inside of a repeated key
+        [InlineData("? &s [*k]\n: 1\n? *s\n: 2\nx: &k a\n", "[ a ]=1;[ a ]=2;x=a", "[ a ]=2;x=a")]
+        public void ForwardAliasesAreResolvedAmongDuplicateKeys(string yaml, string expectedPairs, string expectedChildren)
+        {
+            var stream = LoadWithDuplicateKeys(yaml);
+
+            var mapping = (YamlMappingNode)stream.Documents[0].RootNode;
+            Assert.Equal(expectedPairs, Format(mapping));
+            Assert.Equal(expectedChildren, Format(mapping.Children));
+
+            var reloaded = LoadWithDuplicateKeys(SaveWithoutAssigningAnchors(stream));
+            Assert.Equal(expectedPairs, Format((YamlMappingNode)reloaded.Documents[0].RootNode));
+        }
+
+        [Fact]
+        public void ForwardAliasesCanBeKeysWhenDuplicateKeysAreNotAllowed()
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader("*k : *v\nb: 2\nx: &k a\ny: &v 1\n"));
+
+            Assert.Equal("a=1;b=2;x=a;y=1", Format((YamlMappingNode)stream.Documents[0].RootNode));
+        }
+
+        [Fact]
+        public void DuplicateKeysAreKeptWhenSavingAssignsAnchors()
+        {
+            var stream = LoadWithDuplicateKeys("a: 1\nb: 2\na: 3\n");
+
+            var output = new StringWriter();
+            stream.Save(output);
+
+            var reloaded = LoadWithDuplicateKeys(output.ToString());
+            Assert.Equal("a=1;b=2;a=3", Format((YamlMappingNode)reloaded.Documents[0].RootNode));
+        }
+
+        [Fact]
+        public void ChildrenHoldTheLastValueOfDuplicateKeys()
+        {
+            var mapping = LoadMappingWithDuplicateKeys("a: 1\nb: 2\na: 3\n");
+
+            Assert.Equal(2, mapping.Children.Count);
+            Assert.Equal("3", (string)mapping.Children["a"]);
+            Assert.Equal("3", (string)mapping["a"]);
+            Assert.Equal("a=3;b=2", Format(mapping.Children));
+            Assert.Equal(new[] { "a", "b" }, mapping.Children.Keys.Select(k => (string)k));
+            Assert.Equal(new[] { "3", "2" }, mapping.Children.Values.Select(v => (string)v));
+            Assert.Equal("a=1;b=2;a=3", Format(mapping));
+        }
+
+        public static IEnumerable<object[]> ChildrenEdits()
+        {
+            object[] Edit(string name, Action<YamlDotNet.Helpers.IOrderedDictionary<YamlNode, YamlNode>> edit, string expectedPairs, string expectedChildren) =>
+                new object[] { name, edit, expectedPairs, expectedChildren };
+
+            // The initial pairs are a=1;b=2;a=3;c=4
+            yield return Edit("add", c => c.Add("d", "5"), "a=1;b=2;a=3;c=4;d=5", "a=3;b=2;c=4;d=5");
+            yield return Edit("set repeated key", c => c["a"] = "5", "a=1;b=2;a=5;c=4", "a=5;b=2;c=4");
+            yield return Edit("set unique key", c => c["b"] = "5", "a=1;b=5;a=3;c=4", "a=3;b=5;c=4");
+            yield return Edit("set new key", c => c["d"] = "5", "a=1;b=2;a=3;c=4;d=5", "a=3;b=2;c=4;d=5");
+            yield return Edit("remove repeated key", c => c.Remove("a"), "b=2;c=4", "b=2;c=4");
+            yield return Edit("remove unique key", c => c.Remove("b"), "a=1;a=3;c=4", "a=3;c=4");
+            yield return Edit("remove missing key", c => c.Remove("d"), "a=1;b=2;a=3;c=4", "a=3;b=2;c=4");
+            yield return Edit("remove then add", c => { c.Remove("a"); c.Add("a", "5"); }, "b=2;c=4;a=5", "b=2;c=4;a=5");
+            yield return Edit("remove at", c => c.RemoveAt(0), "b=2;c=4", "b=2;c=4");
+            yield return Edit("insert first", c => c.Insert(0, "d", "5"), "d=5;a=1;b=2;a=3;c=4", "d=5;a=3;b=2;c=4");
+            yield return Edit("insert in the middle", c => c.Insert(2, "d", "5"), "a=1;b=2;a=3;d=5;c=4", "a=3;b=2;d=5;c=4");
+            yield return Edit("insert last", c => c.Insert(3, "d", "5"), "a=1;b=2;a=3;c=4;d=5", "a=3;b=2;c=4;d=5");
+            yield return Edit("set value by index", c => c[0] = new KeyValuePair<YamlNode, YamlNode>("a", "5"), "a=1;b=2;a=5;c=4", "a=5;b=2;c=4");
+            yield return Edit("set key by index", c => c[0] = new KeyValuePair<YamlNode, YamlNode>("d", "5"), "d=5;b=2;c=4", "d=5;b=2;c=4");
+            yield return Edit("clear", c => c.Clear(), "", "");
+        }
+
+        [Theory]
+        [MemberData(nameof(ChildrenEdits))]
+        public void ChildrenEditsAreSavedWhenThereAreDuplicateKeys(string name, Action<YamlDotNet.Helpers.IOrderedDictionary<YamlNode, YamlNode>> edit, string expectedPairs, string expectedChildren)
+        {
+            var stream = LoadWithDuplicateKeys("a: 1\nb: 2\na: 3\nc: 4\n");
+            var mapping = (YamlMappingNode)stream.Documents[0].RootNode;
+
+            edit(mapping.Children);
+
+            Assert.True(expectedChildren == Format(mapping.Children), $"{name}: {Format(mapping.Children)}");
+            var reloaded = LoadWithDuplicateKeys(SaveWithoutAssigningAnchors(stream));
+            Assert.Equal(expectedPairs, Format((YamlMappingNode)reloaded.Documents[0].RootNode));
+        }
+
+        [Fact]
+        public void FailedChildrenEditsChangeNothingWhenThereAreDuplicateKeys()
+        {
+            var mapping = LoadMappingWithDuplicateKeys("a: 1\nb: 2\na: 3\n");
+
+            Assert.Throws<ArgumentException>(() => mapping.Add("a", "5"));
+            Assert.Throws<ArgumentException>(() => mapping.Children.Insert(0, "b", "5"));
+            Assert.Throws<ArgumentException>(() => mapping.Children[0] = new KeyValuePair<YamlNode, YamlNode>("b", "5"));
+            Assert.Throws<ArgumentOutOfRangeException>(() => mapping.Children.Insert(3, "d", "5"));
+
+            Assert.Equal("a=1;b=2;a=3", Format(mapping));
+            Assert.Equal("a=3;b=2", Format(mapping.Children));
+            Assert.False(mapping.Children.ContainsKey("d"));
+        }
+
+        [Theory]
+        [InlineData("? &m\n  a: 1\n  a: 2\n  *m : 3\n: 4\n? *m\n: 5\n")]
+        [InlineData("? &m\n  a: 1\n  a: 2\n  [*m]: 3\n: 4\n? *m\n: 5\n")]
+        public void DuplicateKeysCanContainThemselves(string yaml)
+        {
+            var mapping = LoadMappingWithDuplicateKeys(yaml);
+
+            Assert.Equal(new[] { "4", "5" }, mapping.Select(p => (string)p.Value));
+            Assert.Equal("5", (string)Assert.Single(mapping.Children).Value);
+            Assert.True(mapping.Equals(mapping));
+        }
+
+        [Theory]
+        [InlineData("? &s [*k]\n: 1\n? *s\n: 2\nx: &k a\n")]
+        [InlineData("? [*k]\n: 1\n? [*k]\n: 2\nx: &k a\n")]
+        [InlineData("? [*k]\n: 1\n? [a]\n: 2\nx: &k a\n")]
+        public void ChildrenCanBeEditedWhenDuplicateKeysContainForwardAliases(string yaml)
+        {
+            var mapping = LoadMappingWithDuplicateKeys(yaml);
+            var key = new YamlSequenceNode("a");
+
+            Assert.Equal("[ a ]=2;x=a", Format(mapping.Children));
+            mapping.Children[key] = "3";
+            Assert.Equal("[ a ]=1;[ a ]=3;x=a", Format(mapping));
+            Assert.True(mapping.Children.Remove(key));
+            Assert.Equal("x=a", Format(mapping));
+        }
+
+        [Fact]
+        public void ChildrenCanBeEditedByIndexAfterAKeyIsRenamed()
+        {
+            var mapping = LoadMappingWithDuplicateKeys("a: 1\na: 2\nb: 3\nc: 4\n");
+            ((YamlScalarNode)mapping.Children[1].Key).Value = "renamed";
+            ((YamlScalarNode)mapping.Children[2].Key).Value = "renamed too";
+
+            mapping.Children[1] = new KeyValuePair<YamlNode, YamlNode>("d", "5");
+            Assert.Equal("a=1;a=2;d=5;renamed too=4", Format(mapping));
+            Assert.Equal("a=2;d=5;renamed too=4", Format(mapping.Children));
+
+            mapping.Children.RemoveAt(2);
+            Assert.Equal("a=1;a=2;d=5", Format(mapping));
+            Assert.Equal("a=2;d=5", Format(mapping.Children));
+        }
+
+        [Fact]
+        public void EveryPairOfDuplicateKeysIsTraversed()
+        {
+            var stream = LoadWithDuplicateKeys("a: 1\nb: 2\na: 3\n");
+            var root = stream.Documents[0].RootNode;
+            var expected = new[] { "a", "1", "b", "2", "a", "3" };
+
+            Assert.Equal(expected, root.AllNodes.OfType<YamlScalarNode>().Select(n => n.Value));
+            Assert.Equal("{ { a, 1 }, { b, 2 }, { a, 3 } }", root.ToString());
+
+            var visitor = new YamlDocumentStructureBuilder();
+            stream.Accept(visitor);
+            Assert.Equal(expected, visitor.Events.Where(e => e.Type == YamlNodeEventType.Scalar).Select(e => e.Value));
+
+#pragma warning disable CS0618 // The obsolete visitor is still supported
+            var obsoleteVisitor = new ObsoleteScalarVisitor();
+            stream.Accept(obsoleteVisitor);
+            Assert.Equal(expected, obsoleteVisitor.Values);
+#pragma warning restore CS0618
+        }
+
+        [Theory]
+        [InlineData("a: 1\nb: 2\na: 3\n", true)]
+        [InlineData("b: 2\na: 1\na: 3\n", true)]
+        [InlineData("a: 3\nb: 2\na: 1\n", false)]
+        [InlineData("a: 0\nb: 2\na: 3\n", false)]
+        [InlineData("a: 1\na: 1\nb: 2\na: 3\n", false)]
+        [InlineData("a: 3\nb: 2\n", false)]
+        public void EqualityConsidersEveryPairOfDuplicateKeys(string otherYaml, bool expected)
+        {
+            var mapping = LoadMappingWithDuplicateKeys("a: 1\nb: 2\na: 3\n");
+            var other = LoadMappingWithDuplicateKeys(otherYaml);
+
+            Assert.Equal(expected, mapping.Equals(other));
+            Assert.Equal(expected, other.Equals(mapping));
+        }
+
+        private static YamlStream LoadWithDuplicateKeys(string yaml)
+        {
+            var stream = new YamlStream { AllowDuplicateKeys = true };
+            stream.Load(new StringReader(yaml));
+            return stream;
+        }
+
+        private static YamlMappingNode LoadMappingWithDuplicateKeys(string yaml)
+        {
+            return (YamlMappingNode)LoadWithDuplicateKeys(yaml).Documents[0].RootNode;
+        }
+
+        private static string SaveWithoutAssigningAnchors(YamlStream stream)
+        {
+            var output = new StringWriter();
+            stream.Save(output, assignAnchors: false);
+            return output.ToString().NormalizeNewLines();
+        }
+
+        private static string Format(IEnumerable<KeyValuePair<YamlNode, YamlNode>> pairs)
+        {
+            return string.Join(";", pairs.Select(p => $"{p.Key}={p.Value}"));
+        }
+
         private void RoundtripTest(string yamlFileName)
         {
             var original = new YamlStream();
@@ -379,6 +634,18 @@ stringWriter.ToString().NormalizeNewLines().TrimNewLines());
                 Assert.Equal(originalEvent.Value, finalEvent.Value);
             }
         }
+
+#pragma warning disable CS0618 // The obsolete visitor is still supported
+        private class ObsoleteScalarVisitor : YamlVisitor
+        {
+            public List<string> Values { get; } = new List<string>();
+
+            protected override void Visit(YamlScalarNode scalar)
+            {
+                Values.Add(scalar.Value);
+            }
+        }
+#pragma warning restore CS0618
 
         private class YamlDocumentStructureBuilder : YamlVisitorBase
         {

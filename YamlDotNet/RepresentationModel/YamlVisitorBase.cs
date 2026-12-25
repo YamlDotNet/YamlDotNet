@@ -142,7 +142,7 @@ namespace YamlDotNet.RepresentationModel
         /// </param>
         protected virtual void VisitChildren(YamlMappingNode mapping)
         {
-            foreach (var pair in mapping.Children)
+            foreach (var pair in mapping)
             {
                 VisitPair(pair.Key, pair.Value);
             }
