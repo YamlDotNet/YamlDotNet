@@ -40,6 +40,24 @@ namespace YamlDotNet.Serialization.ObjectGraphVisitors
 
         private object? GetDefault(Type type) => factory.CreatePrimitive(type);
 
+        public override bool EnterMapping(IObjectDescriptor key, IObjectDescriptor value, IEmitter context, ObjectSerializer serializer)
+        {
+            if (ShouldOmitForNullOrEmptyCollection(handling, value))
+            {
+                return false;
+            }
+
+            if ((handling & DefaultValuesHandling.OmitDefaults) != 0)
+            {
+                if (Equals(value.Value, GetDefault(value.Type)))
+                {
+                    return false;
+                }
+            }
+
+            return base.EnterMapping(key, value, context, serializer);
+        }
+
         public override bool EnterMapping(IPropertyDescriptor key, IObjectDescriptor value, IEmitter context, ObjectSerializer serializer)
         {
             var configuration = handling;
@@ -49,11 +67,30 @@ namespace YamlDotNet.Serialization.ObjectGraphVisitors
                 configuration = yamlMember.DefaultValuesHandling;
             }
 
+            if (ShouldOmitForNullOrEmptyCollection(configuration, value))
+            {
+                return false;
+            }
+
+            if ((configuration & DefaultValuesHandling.OmitDefaults) != 0)
+            {
+                var defaultValue = key.GetCustomAttribute<DefaultValueAttribute>()?.Value ?? GetDefault(key.Type);
+                if (Equals(value.Value, defaultValue))
+                {
+                    return false;
+                }
+            }
+
+            return base.EnterMapping(key, value, context, serializer);
+        }
+
+        private static bool ShouldOmitForNullOrEmptyCollection(DefaultValuesHandling configuration, IObjectDescriptor value)
+        {
             if ((configuration & DefaultValuesHandling.OmitNull) != 0)
             {
                 if (value.Value is null)
                 {
-                    return false;
+                    return true;
                 }
             }
 
@@ -70,21 +107,12 @@ namespace YamlDotNet.Serialization.ObjectGraphVisitors
 
                     if (!canMoveNext)
                     {
-                        return false;
+                        return true;
                     }
                 }
             }
 
-            if ((configuration & DefaultValuesHandling.OmitDefaults) != 0)
-            {
-                var defaultValue = key.GetCustomAttribute<DefaultValueAttribute>()?.Value ?? GetDefault(key.Type);
-                if (Equals(value.Value, defaultValue))
-                {
-                    return false;
-                }
-            }
-
-            return base.EnterMapping(key, value, context, serializer);
+            return false;
         }
     }
 }
