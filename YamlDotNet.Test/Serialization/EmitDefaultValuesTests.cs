@@ -21,6 +21,7 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Dynamic;
 using System.Linq;
 using Xunit;
 using YamlDotNet.Serialization;
@@ -183,6 +184,62 @@ namespace YamlDotNet.Test.Serialization
             // Assert
             Assert.Contains(nameof(Model.ANullString) + ':', yaml);
             Assert.DoesNotContain(nameof(Model.ANullInteger) + ':', yaml);
+        }
+
+        [Fact]
+        public void Default_values_are_omitted_for_dynamic_properties()
+        {
+            // Arrange
+            var model = new ExpandoObject();
+            var properties = (IDictionary<string, object>)model;
+            properties["StringWithValue"] = "TestValue";
+            properties["NullString"] = null;
+            properties["TrueBoolean"] = true;
+            properties["FalseBoolean"] = false;
+            properties["IntegerWithValue"] = 99;
+            properties["ZeroInteger"] = 0;
+            properties["EmptyList"] = new List<int>();
+            properties["FilledList"] = new List<int> { 1 };
+
+            var sut = new SerializerBuilder()
+                .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitDefaults | DefaultValuesHandling.OmitEmptyCollections)
+                .Build();
+
+            // Act
+            var yaml = sut.Serialize(model);
+
+            // Assert
+            Assert.Contains("StringWithValue:", yaml);
+            Assert.DoesNotContain("NullString:", yaml);
+            Assert.Contains("TrueBoolean:", yaml);
+            Assert.DoesNotContain("FalseBoolean:", yaml);
+            Assert.Contains("IntegerWithValue:", yaml);
+            Assert.DoesNotContain("ZeroInteger:", yaml);
+            Assert.DoesNotContain("EmptyList:", yaml);
+            Assert.Contains("FilledList:", yaml);
+        }
+
+        [Fact]
+        public void Null_dynamic_properties_are_omitted_when_DefaultValuesHandling_is_OmitNull()
+        {
+            // Arrange
+            var model = new ExpandoObject();
+            var properties = (IDictionary<string, object>)model;
+            properties["NullString"] = null;
+            properties["ZeroInteger"] = 0;
+            properties["EmptyList"] = new List<int>();
+
+            var sut = new SerializerBuilder()
+                .ConfigureDefaultValuesHandling(DefaultValuesHandling.OmitNull)
+                .Build();
+
+            // Act
+            var yaml = sut.Serialize(model);
+
+            // Assert
+            Assert.DoesNotContain("NullString:", yaml);
+            Assert.Contains("ZeroInteger:", yaml);
+            Assert.Contains("EmptyList:", yaml);
         }
     }
 }
