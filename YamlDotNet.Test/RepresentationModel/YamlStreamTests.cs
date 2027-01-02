@@ -138,6 +138,30 @@ stringWriter.ToString().NormalizeNewLines().TrimNewLines());
         }
 
         [Fact]
+        public void SaveDoesNotAssignAnchorsToEqualScalars()
+        {
+            var stream = new YamlStream();
+            stream.Load(new StringReader("a: foo\nb: foo\n"));
+
+            var writer = new StringWriter();
+            stream.Save(writer, assignAnchors: true);
+
+            writer.ToString().Should().NotContain("&");
+        }
+
+        [Fact]
+        public void SaveAssignsAnchorsToSharedNodes()
+        {
+            var scalar = new YamlScalarNode("value");
+            var stream = new YamlStream(new YamlDocument(new YamlSequenceNode(scalar, scalar)));
+
+            var writer = new StringWriter();
+            stream.Save(writer, assignAnchors: true);
+
+            writer.ToString().Should().Contain("&").And.Contain("*");
+        }
+
+        [Fact]
         public void EmptyScalarsAreEmptySingleQuoted()
         {
             var stringWriter = new StringWriter();
