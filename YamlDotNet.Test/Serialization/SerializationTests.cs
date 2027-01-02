@@ -690,6 +690,59 @@ Value: foo");
         }
 
         [Fact]
+        public void EqualButDistinctObjectsAreNotAliased()
+        {
+            var first = new ValueEqualObject { Value = 1 };
+            var second = new ValueEqualObject { Value = 1 };
+
+            var yaml = new SerializerBuilder().Build().Serialize(new[] { first, second });
+
+            yaml.NormalizeNewLines().Should().Be("- Value: 1\n- Value: 1\n");
+            var result = new DeserializerBuilder().Build().Deserialize<ValueEqualObject[]>(yaml);
+            result[0].Should().NotBeSameAs(result[1]);
+        }
+
+        [Fact]
+        public void StructValuesMatchingScalarValuesAreNotAliased()
+        {
+            var value = new { version = 1, items = new[] { new StructValue { Value = 1 }, new StructValue { Value = 95 } } };
+
+            var yaml = new SerializerBuilder().Build().Serialize(value);
+
+            yaml.NormalizeNewLines().Should().Be("version: 1\nitems:\n- Value: 1\n- Value: 95\n");
+        }
+
+        private sealed class ValueEqualObject
+        {
+            public int Value { get; set; }
+
+            public override bool Equals(object obj)
+            {
+                return obj is ValueEqualObject other && other.Value == Value;
+            }
+
+            public override int GetHashCode()
+            {
+                return Value;
+            }
+        }
+
+        private struct StructValue
+        {
+            public int Value { get; set; }
+
+            public override bool Equals(object obj)
+            {
+                return obj != null && GetHashCode() == obj.GetHashCode();
+            }
+
+            public override int GetHashCode()
+            {
+                return Value.GetHashCode();
+            }
+        }
+
+        [Fact]
         public void DeserializeDictionary()
         {
             var stream = Yaml.ReaderFrom("dictionary.yaml");
