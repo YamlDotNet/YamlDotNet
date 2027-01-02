@@ -820,6 +820,16 @@ Value: foo");
         }
 
         [Fact]
+        public void SerializeDbNullAsNull()
+        {
+            var yaml = Serializer.Serialize(new { Value = DBNull.Value });
+
+            yaml.NormalizeNewLines().Should().Be("Value: \n");
+            var result = Deserializer.Deserialize<Dictionary<string, object>>(yaml);
+            result["Value"].Should().BeNull();
+        }
+
+        [Fact]
         public void SerializationOfNullInListsAreAlwaysEmittedWithoutUsingEmitDefaults()
         {
             var writer = new StringWriter();
