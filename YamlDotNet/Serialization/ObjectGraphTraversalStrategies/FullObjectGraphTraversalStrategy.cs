@@ -144,9 +144,10 @@ namespace YamlDotNet.Serialization.ObjectGraphTraversalStrategies
                         throw new NotSupportedException($"TypeCode.{typeCode} is not supported.");
 
                     default:
-                        if (value.IsDbNull())
+                        if (value.Value != null && value.Value.IsDbNull())
                         {
                             visitor.VisitScalar(new ObjectDescriptor(null, typeof(object), typeof(object)), context, serializer);
+                            break;
                         }
 
                         if (value.Value == null || value.Type == typeof(TimeSpan))
