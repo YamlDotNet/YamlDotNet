@@ -94,7 +94,7 @@ namespace YamlDotNet.RepresentationModel
             /// <summary>
             /// Key: Node, Value: IsDuplicate
             /// </summary>
-            private readonly Dictionary<YamlNode, bool> visitedNodes = [];
+            private readonly Dictionary<YamlNode, bool> visitedNodes = new Dictionary<YamlNode, bool>(new YamlNodeIdentityEqualityComparer());
 
             public void AssignAnchors(YamlDocument document)
             {
